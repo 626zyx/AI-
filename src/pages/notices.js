@@ -1,26 +1,26 @@
-/* 消息通知：右上角铃铛打开的右侧抽屉。消息由 store.notifications() 从任务与报告生成。
+/* 消息通知：右上角铃铛打开的右侧抽屉。合并演练与扫描的任务和报告事件。
  * 已读状态只存在内存里；铃铛角标 = 未读条数。 */
 import * as UI from '../core/ui.js';
-import * as store from '../domain/store.js';
+import { notifications, notificationKey as keyOf } from '../domain/notifications.js';
 
 const TYPE = {
   all: '全部',
   start: '任务开始',
   done: '任务完成',
   report: '报告生成',
+  error: '任务异常',
 };
 const view = { type: 'all', page:1 };
 const read = new Set();
 // Include the task/report target so equal titles and timestamps cannot share a
 // read flag across different tasks. All navigation entries use this same set.
-const keyOf = (n) => JSON.stringify([n.type, n.at, n.title, n.go]);
 
 export function unreadCount() {
-  return store.notifications().filter((n) => !read.has(keyOf(n))).length;
+  return notifications().filter((n) => !read.has(keyOf(n))).length;
 }
 
 function body() {
-  const all = store.notifications();
+  const all = notifications();
   const list = view.type === 'all' ? all : all.filter((n) => n.type === view.type);
   const tabs = Object.entries(TYPE).map(([k, l]) => {
     const n = k === 'all' ? all.length : all.filter((x) => x.type === k).length;
@@ -42,7 +42,7 @@ function body() {
   return `<div class="seg nt-tabs">${tabs}</div><div class="nt-list">${rows}</div>${UI.pager(pg, 'App.ntPage({p})')}`;
 }
 
-function refreshBadge() {
+export function refreshBadge() {
   const n = unreadCount();
   const b = document.querySelector('.bell-badge');
   if (b) { b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; }
@@ -62,9 +62,9 @@ export const actions = {
   },
   ntPage(page) { view.page=Math.max(1,Number(page)||1); const el=document.querySelector('#drawer .modal-body'); if(el)el.innerHTML=body(); },
   ntOpen(key) {
-    const notice = store.notifications().find(item => keyOf(item) === key);
+    const notice = notifications().find(item => keyOf(item) === key);
     if (!notice) return UI.toast('该消息关联的内容已更新，请重新打开消息通知');
-    const target = /^App\.(openTask|openReport|openAgTask|openAgReport)\('([^']+)'\)$/.exec(notice.go || '');
+    const target = /^App\.(openTask|openReport|openAgTask|openAgReport|scanOpen|scanReport)\('([^']+)'\)$/.exec(notice.go || '');
     if (!target || typeof window.App?.[target[1]] !== 'function') return UI.toast('暂时无法打开关联内容');
     read.add(key);
     refreshBadge();
@@ -72,7 +72,7 @@ export const actions = {
     window.App[target[1]](target[2]);
   },
   ntReadAll() {
-    store.notifications().forEach((n) => read.add(keyOf(n)));
+    notifications().forEach((n) => read.add(keyOf(n)));
     const el = document.querySelector('#drawer .modal-body');
     if (el) el.innerHTML = body();
     refreshBadge();

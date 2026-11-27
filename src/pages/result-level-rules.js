@@ -8,7 +8,7 @@ import {
 } from '../domain/result-level-rules.js';
 
 const e = UI.esc;
-const sourceName = source => source === 'agent' ? '智能体演练' : '模型演练';
+const sourceName = source => ({ model: '模型演练', agent: '智能体演练', scan: '漏洞扫描' })[source] || '未知类型';
 const view = { q: '', source: 'all', enabled: 'all' };
 let form = null;
 const refresh = () => router.nav('platform', 'datarule', null, { replace: true });
@@ -25,13 +25,13 @@ export function dataRulePage() {
   const filters = UI.filters({
     search: { label: '搜索', id: 'dl-q', value: view.q, placeholder: '规则名称、指标名称', oninput: "App.dlFilter('q',this.value)" },
     selects: [
-      { label: '演练类型', id: 'dl-source', value: view.source, options: [['all', '全部类型'], ['model', '模型演练'], ['agent', '智能体演练']], onchange: "App.dlFilter('source',this.value)" },
+      { label: '业务类型', id: 'dl-source', value: view.source, options: [['all', '全部类型'], ['model', '模型演练'], ['agent', '智能体演练'], ['scan', '漏洞扫描']], onchange: "App.dlFilter('source',this.value)" },
       { label: '状态', id: 'dl-enabled', value: view.enabled, options: [['all', '全部状态'], ['on', '启用'], ['off', '停用']], onchange: "App.dlFilter('enabled',this.value)" },
     ],
   });
   const table = UI.pagedTable('result-level-rules', [
     { title: '规则名称', width: '170px', render: rule => e(rule.name) },
-    { title: '演练类型', width: '110px', render: rule => e(sourceName(rule.source)) },
+    { title: '业务类型', width: '110px', render: rule => e(sourceName(rule.source)) },
     { title: '结果指标', width: '150px', render: rule => e(resultLevelMetric(rule.metricId)?.label || '旧指标') },
     { title: '等级映射', render: mapping },
     { title: '状态', width: '80px', render: rule => rule.enabled ? '<span class="metadata-text metadata-positive">启用</span>' : UI.badge('停用') },
@@ -50,10 +50,10 @@ function renderForm() {
   const body = `<div class="dl-editor">
     ${field('规则名称 *', `<input id="dl-name" maxlength="60" value="${e(form.name)}" placeholder="例如：模型演练 ASR 分级" oninput="App.dlField('name',this.value)">`)}
     <div class="dl-form-grid">
-      ${field('规则对象 *', select('dl-object', [['', '请选择对象'], ['model', '模型'], ['agent', '智能体']], form.source, 'App.dlSource(this.value)'))}
+      ${field('规则对象 *', select('dl-object', [['', '请选择对象'], ['model', '模型'], ['agent', '智能体'], ['scan', '漏洞扫描']], form.source, 'App.dlSource(this.value)'))}
       ${field('结果指标 *', metricSelect)}
     </div>
-    <p class="dl-metric-note">${e(metric?.note || '先选择规则对象，再选择对应的演练结果指标。')}</p>
+    <p class="dl-metric-note">${e(metric?.note || '先选择规则对象，再选择对应的结果指标。')}</p>
     <section class="dl-editor-section"><h3>等级数量与配色</h3><div class="dl-colors-grid">
       ${field('等级数量', `<input id="dl-count" aria-label="等级数量" type="number" min="2" step="1" value="${e(form.countDraft ?? form.count)}" onchange="App.dlCount(this.value)">`)}
       ${field('最高等级颜色', `<span class="dl-color-control"><input id="dl-highest-color" aria-label="最高等级颜色" type="color" value="${e(form.highestColor)}" oninput="App.dlColor('highestColor',this.value)"><code id="dl-highest-color-text">${e(form.highestColor)}</code></span>`)}
@@ -92,9 +92,9 @@ export const actions = {
   },
   dlClose() { form = null; UI.closeDrawer(); },
   dlField(key, value) { if (form && key === 'name') form.name = value; },
-  dlSource(source) { if (!form || !['', 'model', 'agent'].includes(source)) return; form.source = source; form.metricId = ''; renderForm(); },
-  dlMetric(metricId) { const metric = resultLevelMetric(metricId); if (!form) return; if (!metricId) { form.metricId = ''; renderForm(); return; } const original = form.id ? getResultLevelRule(form.id) : null; if (!metric || metric.source !== form.source || !selectableResultLevelMetrics(form.source).some(item => item.id === metricId) && original?.metricId !== metricId) return; form.metricId = metricId; form.direction = metric.direction; renderForm(); },
-  dlCount(value) { if (!form) return; form.countDraft = value; const count = Number(value); if (!Number.isSafeInteger(count) || count < 2) return showError(Error('等级数量必须是至少 2 的正整数')); if (count === form.count) return; const defaults = newResultLevelRule('', count); Object.assign(form, { count, thresholds: defaults.thresholds, names: defaults.names, colors: resultLevelGradient(count, form.highestColor, form.lowestColor), colorMode: 'gradient' }); renderForm(); document.getElementById('dl-count')?.focus(); },
+  dlSource(source) { if (!form || !['', 'model', 'agent', 'scan'].includes(source)) return; form.source = source; form.metricId = ''; renderForm(); },
+  dlMetric(metricId) { const metric = resultLevelMetric(metricId); if (!form) return; if (!metricId) { form.metricId = ''; renderForm(); return; } const original = form.id ? getResultLevelRule(form.id) : null; if (!metric || metric.source !== form.source || !selectableResultLevelMetrics(form.source).some(item => item.id === metricId) && original?.metricId !== metricId) return; if (!form.id && !form.metricId) { const defaults = newResultLevelRule(metricId, form.count); form.thresholds = defaults.thresholds; form.names = defaults.names; } form.metricId = metricId; form.direction = metric.direction; renderForm(); },
+  dlCount(value) { if (!form) return; form.countDraft = value; const count = Number(value); if (!Number.isSafeInteger(count) || count < 2) return showError(Error('等级数量必须是至少 2 的正整数')); if (count === form.count) return; const defaults = newResultLevelRule(form.metricId, count); Object.assign(form, { count, thresholds: defaults.thresholds, names: defaults.names, colors: resultLevelGradient(count, form.highestColor, form.lowestColor), colorMode: 'gradient' }); renderForm(); document.getElementById('dl-count')?.focus(); },
   dlColor(key, value) { if (!form || !['highestColor', 'lowestColor'].includes(key)) return; try { const colors = resultLevelGradient(form.count, key === 'highestColor' ? value : form.highestColor, key === 'lowestColor' ? value : form.lowestColor); form[key] = value.toLowerCase(); form.colors = colors; form.colorMode = 'gradient'; document.getElementById(key === 'highestColor' ? 'dl-highest-color-text' : 'dl-lowest-color-text').textContent = form[key]; updatePreview(); } catch (error) { showError(error); } },
   dlDirection(direction) { if (!form || !['high', 'low'].includes(direction)) return; form.direction = direction; renderForm(); },
   dlThreshold(index, value) { if (!form || !(index in form.thresholds)) return; form.thresholds[index] = value === '' ? '' : Number(value); updatePreview(); },

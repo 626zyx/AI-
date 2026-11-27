@@ -249,14 +249,14 @@ export function ring(value, { size = 132, label = '', sub = '', color = null, tr
 }
 
 /* 水平条形图：用于方法对比 */
-export function bars(items, { max = null } = {}) {
+export function bars(items, { max = null, count = false } = {}) {
   const top = max || Math.max(...items.map((i) => i.value), 0.0001);
   return `<div class="bars">${items
     .map(
       (i) => `<div class="bar-row">
         <span class="bar-label">${esc(i.label)}</span>
         <div class="bar"><i style="width:${(i.value / top) * 100}%;background:${i.color || 'var(--c1)'}"></i></div>
-        <span class="bar-value num">${pct(i.value)}</span>
+        <span class="bar-value num">${count ? `${i.value} 个` : pct(i.value)}</span>
       </div>`,
     )
     .join('')}</div>`;

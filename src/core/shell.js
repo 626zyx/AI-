@@ -49,7 +49,7 @@ function renderSidebar(cur) {
   const activeId = cur.sub === 'authoring' ? (/^(openart-mid-|env-)/.test(cur.param || '') ? 'scenebanks' : 'attack') : SUB_PARENT[cur.sub] || cur.sub;
   const nav = items
     .map(
-      (i) => i.heading ? `<div class="side-nav-group">${esc(i.label)}</div>` : `<button class="${activeId === i.id ? 'active' : ''} ${i.child ? 'child' : ''}" onclick="Shell.go('${i.page || page}','${i.id}')">
+      (i) => i.separator ? '<div class="ae-nav-divider" role="separator"></div>' : i.heading ? `<div class="side-nav-group">${esc(i.label)}</div>` : `<button class="${activeId === i.id ? 'active' : ''} ${i.child ? 'child' : ''}" onclick="Shell.go('${i.page || page}','${i.id}')">
         ${icon(i.icon, 16)}${esc(i.label)}</button>`,
     )
     .join('');

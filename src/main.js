@@ -34,7 +34,7 @@ import { modelAttackLibraryPage } from './pages/model-attack-library.js';
 import { modelEvaluatorsPage, actions as evaluatorActions } from './pages/model-evaluators.js';
 import { actions as agentDetailActions } from './pages/agent-detail.js';
 import { agentsPage, agentAssetDetailPage, actions as agAssetActions } from './pages/agent-assets.js';
-import { actions as noticeActions } from './pages/notices.js';
+import { actions as noticeActions, refreshBadge as refreshNoticeBadge } from './pages/notices.js';
 import { actions as guideActions } from './pages/user-guide.js';
 import { exerciseHubPage, actions as exerciseHubActions } from './pages/exercise-hub.js';
 import { assetIntakePage, selectIntakeTab, actions as intakeActions } from './pages/asset-intake.js';
@@ -50,11 +50,14 @@ import { actions as tagFilterActions } from './core/tag-filter.js';
 import { actions as modelComposerActions } from './core/model-composer.js';
 import { syncIdeScroll, syncIdeEditor, ideCodeKey } from './core/web-ide.js';
 import { agentWebIdePage, actions as agentWebIdeActions } from './pages/agent-web-ide.js';
+import { scanPage, mountScanPage, actions as scanActions } from './pages/scans.js';
+import { scanService } from './domain/scan-service.js';
 
 initializeAssetBridge();
 
 router.register('posture', 'home', posturePage);
 router.register('home', 'home', welcomePage);
+for (const sub of ['scan-tasks', 'scan-create', 'scan-detail', 'scan-findings', 'scan-finding', 'scan-reports', 'scan-report']) router.register('scan', sub, scanPage);
 router.register('exercise', 'tasks', exerciseHubPage);
 router.register('exercise', 'task-detail', exerciseHubPage);
 router.register('exercise', 'drafts', exerciseHubPage);
@@ -148,6 +151,7 @@ window.App = Object.assign(
   agentWebIdeActions,
   evaluatorActions,
   agentDetailActions,
+  scanActions,
 );
 window.UI = {...ui, syncIdeScroll, syncIdeEditor, ideCodeKey};
 window.Shell = shell.api;
@@ -157,6 +161,13 @@ let disposePage = () => {};
 router.setRenderer(() => {
   // A reload drops page-session tasks; their old detail links return to the list.
   const current=router.state();
+  if(current.page==='scan'&&['scan-detail','scan-report'].includes(current.sub)){
+    const task=scanService().getTask(current.param);
+    if(!task)return router.nav('scan',current.sub==='scan-report'?'scan-reports':'scan-tasks',null,{replace:true});
+    if(task.status==='draft')return scanActions.scanEdit(task.id);
+    if(current.sub==='scan-report'&&task.status!=='done')return router.nav('scan','scan-detail',task.id,{replace:true});
+  }
+  if(current.page==='scan'&&current.sub==='scan-finding'&&!scanService().getFinding(current.param))return router.nav('scan','scan-findings',null,{replace:true});
   if(['task-detail','report-detail'].includes(current.sub)&&!store.getTask(current.param))return router.nav('exercise',current.sub==='report-detail'?'reports':'tasks',null,{replace:true});
   if(['ag-task-detail','ag-report-detail'].includes(current.sub)&&!store.listAgentTasks().some(t=>t.id===current.param))return router.nav('agent',current.sub==='ag-report-detail'?'ag-reports':'ag-tasks',null,{replace:true});
   // Drafts have no workspace or report; direct links also resume their saved configuration step.
@@ -167,11 +178,13 @@ router.setRenderer(() => {
   disposePage();
   shell.render(router.state());
   const host=document.getElementById('app-main');
-  const configCleanup=mountTaskConfig(host),workspaceCleanup=mountTaskWorkspace(host),postureCleanup=mountPosture(host),welcomeCleanup=mountWelcome(host),reportCleanup=mountReportDocument(host);
-  disposePage=()=>{reportCleanup();welcomeCleanup();postureCleanup();workspaceCleanup();configCleanup();};
+  const configCleanup=mountTaskConfig(host),workspaceCleanup=mountTaskWorkspace(host),postureCleanup=mountPosture(host),welcomeCleanup=mountWelcome(host),reportCleanup=mountReportDocument(host),scanCleanup=mountScanPage(host);
+  disposePage=()=>{scanCleanup();reportCleanup();welcomeCleanup();postureCleanup();workspaceCleanup();configCleanup();};
 });
 // The runtime outlives routes. Page subscriptions are explicitly disposed.
 const stopRuntime=store.initializeTaskRuntime();
+let stopScanRuntime=scanService().initializeRuntime();
+scanService().subscribe(refreshNoticeBadge);
 let pendingTaskListRefresh = false;
 const taskListActive=()=>['tasks','ag-tasks','drafts','ag-drafts'].includes(router.state().sub);
 const listInteractionActive=()=>document.querySelector('.overlay.open, .dd-menu:not([hidden])');
@@ -189,9 +202,9 @@ store.subscribeTasks(() => {
 document.addEventListener('click',()=>queueMicrotask(()=>{
   if(pendingTaskListRefresh&&!listInteractionActive())refreshTaskList();
 }));
-window.addEventListener('pagehide',()=>{disposePage();stopRuntime();});
+window.addEventListener('pagehide',()=>{disposePage();stopRuntime();stopScanRuntime();});
 window.addEventListener('beforeunload', warnOnUnsavedTask);
-window.addEventListener('pageshow',e=>{if(e.persisted){store.initializeTaskRuntime();const cur=router.state();router.nav(cur.page,cur.sub,cur.param,{replace:true});}});
+window.addEventListener('pageshow',e=>{if(e.persisted){store.initializeTaskRuntime();stopScanRuntime=scanService().initializeRuntime();const cur=router.state();router.nav(cur.page,cur.sub,cur.param,{replace:true});}});
 /* 翻页 = 当前路由原地重绘 */
 ui.bindPageRerender(() => { const c = router.state(); router.nav(c.page, c.sub, c.param); });
 
