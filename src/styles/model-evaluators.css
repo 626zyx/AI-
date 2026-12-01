@@ -30,6 +30,16 @@
 .me-trial-result details pre{max-height:220px;overflow:auto}
 .me-trial-actions{flex-wrap:wrap;align-items:center;gap:12px}
 .me-trial-actions>.me-help{margin:0}
+.me-test-modal{width:min(860px,calc(100vw - 40px))}
+#modal:has(.me-test-modal){z-index:110}
+body:has(#modal.open .me-test-modal) #drawer:has(.me-drawer){visibility:hidden;pointer-events:none}
+.me-test-form{gap:18px}
+.me-test-form>.me-help{margin:0}
+.me-test-model{padding:10px 12px;background:var(--subtle);border-radius:5px;font-size:13px}
+.me-test-samples{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.me-test-samples textarea.me-sample{min-height:130px}
+.me-test-modal .modal-foot{flex-wrap:wrap}
+@media(max-width:620px){.me-test-samples{grid-template-columns:1fr}}
 .tc-evaluator-prompt{margin-top:12px;font-size:12px;color:var(--muted)}
 .tc-evaluator-prompt summary{cursor:pointer;color:var(--primary)}
 .tc-evaluator-prompt pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;background:var(--subtle);padding:12px 14px;border-radius:5px;max-height:360px;overflow:auto}

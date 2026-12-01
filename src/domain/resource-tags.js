@@ -141,6 +141,40 @@ export function createTagsWithDimension(input={}){
   const tags=preview.names.map(name=>addTag(state,dimension.id,name,createdAt));
   write(state);return copy({...preview,createdCount:tags.length,tags,dimension});
 }
+function tagImport(state,input){
+  if(!Array.isArray(input)||!input.length)throw Error('没有可导入的标签');
+  if(input.length>5000)throw Error('单次最多导入 5000 行');
+  const dimensions=new Map(state.dimensions.map(row=>[normalized(row.name),row]));
+  const existing=new Set(state.tags.map(tag=>JSON.stringify([tag.dimension,normalized(tag.name)])));
+  const seen=new Set(),newDimensions=new Map();let newCount=0,existingCount=0,duplicateCount=0,invalidCount=0;
+  const rows=input.map((row,index)=>{
+    const result={rowNumber:row.rowNumber||index+2,dimensionName:clean(row.dimensionName),name:clean(row.name)};
+    try{if(row.error)throw Error(row.error);dimensionName(result.dimensionName);tagName(result.name);}
+    catch(error){invalidCount++;return {...result,status:'invalid',message:error.message};}
+    const dimensionKey=normalized(result.dimensionName),dimension=dimensions.get(dimensionKey),key=JSON.stringify([dimensionKey,normalized(result.name)]);
+    if(dimension)result.dimensionName=dimension.name;
+    if(seen.has(key)){duplicateCount++;return {...result,status:'duplicate',message:'文件内重复，将跳过'};}
+    seen.add(key);
+    if(dimension&&existing.has(JSON.stringify([dimension.id,normalized(result.name)]))){existingCount++;return {...result,status:'existing',message:'标签已存在，将跳过'};}
+    if(!dimension&&!newDimensions.has(dimensionKey))newDimensions.set(dimensionKey,result.dimensionName);
+    newCount++;return {...result,status:'new',message:dimension?'新增标签':'新增维度及标签'};
+  });
+  return {rows,newCount,existingCount,duplicateCount,invalidCount,skippedCount:existingCount+duplicateCount,newDimensions:[...newDimensions.values()]};
+}
+export function previewTagImport(rows){return copy(tagImport(read(),rows));}
+/** All rows are validated before a single durable write, including new dimensions. */
+export function importTagRows(rows){
+  const state=read(),preview=tagImport(state,rows);
+  if(preview.invalidCount)throw Error(`有 ${preview.invalidCount} 行内容需要修改，请修正文件后重新上传`);
+  if(!preview.newCount)return copy({...preview,createdCount:0});
+  const dimensions=new Map(state.dimensions.map(row=>[normalized(row.name),row]));
+  const latest=state.tags.reduce((value,tag)=>Math.max(value,Date.parse(tag.createdAt)||0),0),at=new Date(Math.max(Date.now(),latest+1)).toISOString();
+  for(const row of preview.rows.filter(row=>row.status==='new')){
+    const key=normalized(row.dimensionName);if(!dimensions.has(key))dimensions.set(key,addDimension(state,row.dimensionName));
+    addTag(state,dimensions.get(key).id,row.name,at);
+  }
+  write(state);return copy({...preview,createdCount:preview.newCount});
+}
 export function registerResourceSeeds(kind,resources,{replace=false}={}){
   checkKind(kind);if(!Array.isArray(resources))throw Error('资源清单格式不正确');
   const state=read(),seen=new Set();let changed=false;

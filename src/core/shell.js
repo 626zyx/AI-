@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { esc } from './ui.js';
 import { NAV, SIDE_NAV, SUB_PARENT } from '../domain/constants.js';
 import * as router from './router.js';
+import { isAuthenticated, isDemoReady, currentDemoUser } from '../domain/demo-session.js';
 
 let shellEl = null;
 let headerEl = null;
@@ -24,16 +25,16 @@ function bellBadge() {
 }
 
 function renderHeader(cur) {
+  const loggedIn = isAuthenticated(), ready = isDemoReady(), user = currentDemoUser();
   const nav = NAV.map(
     (n) =>
-      `<button class="${(cur.page === 'agent' ? 'exercise' : cur.page) === n.id ? 'active' : ''}" onclick="Shell.go('${n.id}')">${esc(n.label)}</button>`,
+      `<button ${ready ? '' : 'disabled'} class="${(cur.page === 'agent' ? 'exercise' : cur.page) === n.id ? 'active' : ''}" onclick="Shell.go('${n.id}')">${esc(n.label)}</button>`,
   ).join('');
   headerEl.innerHTML = `
-    <button class="brand" onclick="Shell.go('home','home')"><b>AI</b><b class="brand-accent"> Range</b></button>
+    <button class="brand" ${ready ? '' : 'disabled'} onclick="Shell.go('home','home')"><b>AI</b><b class="brand-accent"> Range</b></button>
     <nav class="top-nav" aria-label="平台主导航">${nav}</nav>
     <div class="header-actions">
-      <button class="guide-button" title="使用指南" aria-label="使用指南" onclick="App.openUserGuide()">${icon('book', 18)}<span>使用指南</span></button>
-      <button class="icon-btn bell-btn" title="消息通知" aria-label="消息通知" onclick="Shell.notify()">${icon('bell', 18)}${bellBadge()}</button>
+      ${loggedIn ? `${ready ? `<button class="guide-button" title="使用指南" aria-label="使用指南" onclick="App.openUserGuide()">${icon('book', 18)}<span>使用指南</span></button><button class="icon-btn bell-btn" title="消息通知" aria-label="消息通知" onclick="Shell.notify()">${icon('bell', 18)}${bellBadge()}</button>` : '<button type="button" class="btn primary" data-demo-login onclick="App.authConnect()">去连接</button>'}${user ? `<div class="header-user"><span>${esc(user.username)}</span><button class="link-btn" data-demo-login onclick="App.authLogout()">退出</button></div>` : ''}` : '<button type="button" class="btn primary header-login" data-demo-login onclick="App.authOpen()">登录</button>'}
     </div>`;
 }
 
@@ -49,7 +50,7 @@ function renderSidebar(cur) {
   const activeId = cur.sub === 'authoring' ? (/^(openart-mid-|env-)/.test(cur.param || '') ? 'scenebanks' : 'attack') : SUB_PARENT[cur.sub] || cur.sub;
   const nav = items
     .map(
-      (i) => i.separator ? '<div class="ae-nav-divider" role="separator"></div>' : i.heading ? `<div class="side-nav-group">${esc(i.label)}</div>` : `<button class="${activeId === i.id ? 'active' : ''} ${i.child ? 'child' : ''}" onclick="Shell.go('${i.page || page}','${i.id}')">
+      (i) => i.heading ? `<div class="side-nav-group">${esc(i.label)}</div>` : `<button class="${activeId === i.id ? 'active' : ''} ${i.child ? 'child' : ''}" onclick="Shell.go('${i.page || page}','${i.id}')">
         ${icon(i.icon, 16)}${esc(i.label)}</button>`,
     )
     .join('');
@@ -94,6 +95,11 @@ export function render(cur) {
   document.querySelectorAll('.overlay.open').forEach((el) => el.classList.remove('open'));
   const fn = router.resolve(cur.page, cur.sub);
   mainEl.innerHTML = `<div class="page">${fn ? fn(cur) : ''}</div>`;
+  mainEl.toggleAttribute('data-readonly', !isDemoReady());
+  if (!isDemoReady()) {
+    mainEl.querySelectorAll('button,input,select,textarea').forEach(control=>{control.disabled=true;});
+    mainEl.querySelectorAll('a,summary,[role="button"]').forEach(control=>{control.setAttribute('aria-disabled','true');control.setAttribute('tabindex','-1');});
+  }
   mainEl.scrollTop = scroll;
   restoreFocus(snap);
   router.pushHash(cur.page, cur.sub, cur.param);

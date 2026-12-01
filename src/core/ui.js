@@ -1,6 +1,7 @@
 /* UI 原语：所有页面共用的渲染片段。页面不得手写这里已有的结构。 */
 import { icon } from './icons.js';
 import { TASK_STATUS, VERDICT, RISK_LEVEL } from '../domain/constants.js';
+import { isActionColumn } from './table-actions.js';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -78,6 +79,7 @@ export function filters({ search = null, selects = [], extra = '', right = '' } 
         oninput="${esc(search.oninput || '')}" /></label>`);
   }
   for (const s of selects) {
+    if (s.html) { parts.push(s.html); continue; }
     parts.push(`<label class="filter"><span>${esc(s.label)}</span>
       <select id="${s.id}" onchange="${esc(s.onchange || '')}">
         ${s.options.map(([v, l]) => `<option value="${esc(v)}" ${v === s.value ? 'selected' : ''}>${esc(l)}</option>`).join('')}
@@ -85,8 +87,7 @@ export function filters({ search = null, selects = [], extra = '', right = '' } 
   }
   /* extra：跟在筛选器后的行内操作（如多选控制）；right：本行唯一靠右的操作（如导出） */
   if (extra) parts.push(extra);
-  if (right) parts.push(`<div class="filters-right">${right}</div>`);
-  return `<div class="filters">${parts.join('')}</div>`;
+  return `<div class="filters"><div class="filter-fields">${parts.join('')}</div>${right?`<div class="filters-right">${right}</div>`:''}</div>`;
 }
 
 /* ---------------------------------------------------------------- 表格 */
@@ -104,15 +105,28 @@ function tableHeading(column) {
   </button></span>`;
 }
 export function table(columns, rows, emptyText = '暂无数据') {
-  const head = columns.map((c) => `<th scope="col" ${c.width ? `style="width:${c.width}"` : ''}${c.sort ? ` aria-sort="${c.sort.direction === 'none' ? 'none' : c.sort.direction === 'descending' ? 'descending' : 'ascending'}"` : ''}>${tableHeading(c)}</th>`).join('');
+  columns = orderedTableColumns(columns);
+  const head = columns.map((c) => `<th scope="col" ${isActionColumn(c) ? 'class="table-action-cell" data-table-action-column ' : ''}${c.width ? `style="width:${c.width}"` : ''}${c.sort ? ` aria-sort="${c.sort.direction === 'none' ? 'none' : c.sort.direction === 'descending' ? 'descending' : 'ascending'}"` : ''}>${tableHeading(c)}</th>`).join('');
   const autoPaged = rows.length > PAGE_SIZE;
-  const renderedRows = rows.map((r, index) => `<tr${autoPaged ? ` data-table-row-index="${index}"` : ''}>${columns.map((c) => `<td class="${c.cls || ''}">${c.render ? c.render(r) : esc(r[c.key])}</td>`).join('')}</tr>`);
+  const renderedRows = rows.map((r, index) => `<tr${autoPaged ? ` data-table-row-index="${index}"` : ''}>${columns.map((c) => `<td class="${[c.cls || '',isActionColumn(c) ? 'table-action-cell' : ''].filter(Boolean).join(' ')}">${c.render ? c.render(r) : esc(r[c.key])}</td>`).join('')}</tr>`);
   const body = rows.length ? renderedRows.slice(0, PAGE_SIZE).join('') : `<tr><td class="empty-cell" colspan="${columns.length}">${esc(emptyText)}</td></tr>`;
-  const markup = `<div class="table-wrap"><table class="grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const markup = `<div class="table-wrap"><table class="grid${columns.some(isActionColumn) ? ' has-fixed-actions' : ''}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   if (!autoPaged) return markup;
   // Unpaged detail/preview tables still obey the platform limit. Off-page rows live
   // in a template so their controls keep state without appearing in the live list.
   return `<div class="auto-paged-table" data-table-total="${rows.length}" data-table-page="1">${markup}<template data-table-rest><table><tbody>${renderedRows.slice(PAGE_SIZE).join('')}</tbody></table></template>${pager({ page: 1, count: Math.ceil(rows.length / PAGE_SIZE), total: rows.length }, 'UI.tablePage(this,{p})')}</div>`;
+}
+
+/* Selection controls precede data columns; identities lead the data and source precedes actions. */
+export function orderedTableColumns(columns) {
+  const selection = column => column.selection === true || column.raw && /<input\b[^>]*\btype\s*=\s*["']?(?:checkbox|radio)\b/i.test(String(column.title || ''));
+  const identifier = column => !column.raw && /(?:编号|序号|(?:^|\s|资产|任务|环境|资源)ID$)/i.test(String(column.title || ''));
+  const source = column => !column.raw && !column.preserveOrder && String(column.title || '').trim() === '来源';
+  const dataColumns = columns.filter(column => !selection(column));
+  const ordered = [...columns.filter(selection), ...dataColumns.filter(identifier), ...dataColumns.filter(column => !identifier(column) && !source(column))];
+  const actions = ordered.findIndex(column => column.cls?.split(' ').includes('actions') || column.title === '操作');
+  ordered.splice(actions < 0 ? ordered.length : actions, 0, ...dataColumns.filter(column => !identifier(column) && source(column)));
+  return ordered;
 }
 
 export function tablePage(button, requestedPage) {
@@ -171,9 +185,10 @@ export function pager(pg, onPage) {
 }
 
 /* 分页表格：列表页统一入口 */
-export function pagedTable(key, columns, rows, emptyText) {
+export function pagedTable(key, columns, rows, emptyText, { footer } = {}) {
   const pg = paginate(key, rows);
-  return table(columns, pg.slice, emptyText) + pager(pg, `UI.setPage('${key}',{p})`);
+  const pagination=pager(pg, `UI.setPage('${key}',{p})`);
+  return table(columns, pg.slice, emptyText) + (footer ? footer(pg,pagination) : pagination);
 }
 
 /* 单行截断：超出部分省略号，悬停浮窗显示全文（浮窗由 main.js 统一挂载） */
@@ -249,14 +264,14 @@ export function ring(value, { size = 132, label = '', sub = '', color = null, tr
 }
 
 /* 水平条形图：用于方法对比 */
-export function bars(items, { max = null, count = false } = {}) {
+export function bars(items, { max = null } = {}) {
   const top = max || Math.max(...items.map((i) => i.value), 0.0001);
   return `<div class="bars">${items
     .map(
       (i) => `<div class="bar-row">
         <span class="bar-label">${esc(i.label)}</span>
         <div class="bar"><i style="width:${(i.value / top) * 100}%;background:${i.color || 'var(--c1)'}"></i></div>
-        <span class="bar-value num">${count ? `${i.value} 个` : pct(i.value)}</span>
+        <span class="bar-value num">${pct(i.value)}</span>
       </div>`,
     )
     .join('')}</div>`;

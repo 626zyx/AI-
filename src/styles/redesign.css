@@ -18,12 +18,12 @@
 @media(max-width:600px){.ew-performance{gap:8px 12px}.ew-token{margin-left:0}.ew-workspace[data-workspace-type="agent"] .ew-details-grid{grid-template-columns:140px minmax(0,1fr)}.ew-workspace .ad-question>header .badge{font-size:10px}.ew-workspace .ad-stage{gap:0 8px}}
 
 /* A single row shared by task details and reports. */
-.task-metric-dashboard{display:grid;grid-template-columns:repeat(6,minmax(128px,1fr));align-items:start;gap:0;overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:17px 4px}
+.task-metric-dashboard{display:grid;grid-template-columns:minmax(116px,.85fr) repeat(2,minmax(244px,1.65fr)) repeat(3,minmax(122px,1fr));align-items:start;gap:0;overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:17px 4px}
 .task-metric-dashboard .task-technical-metrics,.task-metric-dashboard .task-metric-split{display:contents}
 .task-metric-dashboard article{min-width:0;padding:0 13px;border:0;border-radius:0;background:none;display:flex;flex-direction:column;justify-content:flex-start}
 .task-metric-dashboard article:nth-child(1){border-left:0}
 .task-metric-dashboard .task-metric-split>article:first-child{border-left:1px solid var(--line)}
-.task-metric-dashboard .task-metric-label{font-size:11px;line-height:1.5;gap:4px;white-space:nowrap;color:var(--muted)}
+.task-metric-dashboard .task-metric-label{font-size:11px;line-height:1.5;min-height:17px;gap:4px;white-space:nowrap;color:var(--muted)}
 .task-metric-dashboard .task-metric-label>span{font-size:10px}
 .task-metric-dashboard .task-metric-value{margin-top:9px;min-height:28px;display:flex;align-items:center;gap:5px}
 .task-metric-dashboard .task-metric-value>strong{font-size:22px;line-height:1.25;font-weight:600;white-space:nowrap}
@@ -31,15 +31,28 @@
 .task-metric-dashboard article>p{margin:6px 0 0;color:var(--muted);font-size:10px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .task-metric-dashboard .result-level-badge{align-self:flex-start;margin-top:5px;font-size:10px}
 .tm-demo{color:#8a6a3a;font-size:9px!important;font-weight:400}
-.tm-metric-range{margin-top:6px;color:var(--muted);font-size:10px;line-height:1.6}
-.tm-metric-range>summary{cursor:pointer;white-space:nowrap;color:var(--muted)}
-.tm-metric-range dl{margin:8px 0 0;display:grid;gap:4px}
+.task-metric-dashboard article.tm-with-range{display:grid;grid-template-columns:max-content max-content;justify-content:start;column-gap:14px;align-items:start}
+.tm-total{min-width:0}
+.tm-metric-range{margin:0;color:var(--muted);font-size:10px;line-height:1.6}
+.tm-metric-range .tm-range-label{margin:0 0 9px;min-height:17px;font-size:10px;white-space:nowrap}
+.tm-metric-range dl{margin:0;display:grid;gap:2px}
 .tm-metric-range dl>div{display:flex;gap:8px;justify-content:space-between}
 .tm-metric-range dt,.tm-metric-range dd{margin:0;font-size:10px;white-space:nowrap}
+@media(max-width:1300px){.task-metric-dashboard{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:20px;overflow:visible}.task-metric-dashboard .task-metric-split>article:first-child{border-left:0}}
+@media(max-width:1000px){.task-metric-dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.task-metric-dashboard{grid-template-columns:minmax(0,1fr);row-gap:16px}}
 .tm-criteria small{display:block;color:var(--muted);margin-top:4px}.ew-metric-ref code{font-size:10px;overflow-wrap:anywhere}
+/* Task details place six metrics beside an equally tall progress summary. */
+.task-metric-dashboard.is-progress-layout{grid-template-columns:minmax(0,4fr) minmax(180px,1fr);align-items:stretch;overflow:visible;gap:0;padding:18px 4px}
+.task-metric-dashboard.is-progress-layout .task-metric-values{min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 0}
+.task-metric-dashboard.is-progress-layout .task-metric-split>article:first-child{border-left:0}
+.task-metric-dashboard.is-progress-layout .task-metric-label{white-space:normal}
+@media(max-width:1200px){.task-metric-dashboard.is-progress-layout .task-metric-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.task-metric-dashboard.is-progress-layout{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:560px){.task-metric-dashboard.is-progress-layout .task-metric-values{grid-template-columns:minmax(0,1fr)}}
 .rr-result>.task-metric-dashboard{margin-bottom:20px}
-@media(max-width:1300px){.task-metric-dashboard{grid-template-columns:repeat(6,minmax(122px,1fr));padding:15px 2px}.task-metric-dashboard article{padding-inline:10px}.task-metric-dashboard .task-metric-value>strong{font-size:20px}.task-metric-dashboard .task-metric-label{font-size:10px}}
-@media print{.task-metric-dashboard{overflow:visible;grid-template-columns:repeat(6,minmax(0,1fr));break-inside:avoid}.task-metric-dashboard article{padding-inline:8px}.task-metric-dashboard .task-metric-value>strong{font-size:17px}}
+@media(max-width:1300px){.task-metric-dashboard{padding:15px 2px}.task-metric-dashboard article{padding-inline:10px}.task-metric-dashboard .task-metric-value>strong{font-size:20px}.task-metric-dashboard .task-metric-label{font-size:10px}}
+@media print{.task-metric-dashboard{overflow:visible;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:16px;break-inside:avoid}.task-metric-dashboard article{padding-inline:8px}.task-metric-dashboard .task-metric-value>strong{font-size:17px}}
 
 /* 同一列表固定操作次序，权限或状态不满足时保留禁用按钮。 */
 .sg-row-actions,.me-row-actions{display:flex!important;align-items:center;gap:16px;white-space:nowrap}

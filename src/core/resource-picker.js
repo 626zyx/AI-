@@ -1,9 +1,9 @@
 import * as UI from './ui.js';
 import * as store from '../domain/store.js';
-import { listAssets, listAssetVersions, getAsset, validateAsset, assetVersionLabel } from '../domain/asset-intake.js';
+import { listAssets, listModelResources, listAssetVersions, getAsset, validateAsset, assetVersionLabel } from '../domain/asset-intake.js';
 
 const TYPES = { model: '模型', agent: 'Agent' };
-const FIELDS = ['id','name','vendor','apiModel','apiType','baseUrl','status','image','command','framework','integrationMode','taskInput','promptFlag','baseModelId','baseModelVersion','baseModelName','surfaces','surfaceDeclarations','capabilities','modelConnection','description','verificationNote','assetId','assetVersion','versionLabel','enterpriseVersion','assetSnapshot','source','sourceKind','sourceRecordId','sourceDataset'];
+const FIELDS = ['id','name','vendor','apiModel','apiType','baseUrl','status','sourceStatus','testable','connectionRevision','image','command','framework','integrationMode','taskInput','promptFlag','baseModelId','baseModelVersion','baseModelName','surfaces','surfaceDeclarations','capabilities','modelConnection','description','verificationNote','assetId','assetVersion','versionLabel','enterpriseVersion','assetSnapshot','source','sourceKind','sourceRecordId','sourceDataset'];
 const copyResource = value => Object.fromEntries(FIELDS.filter(key => value[key] !== undefined).map(key => [key, structuredClone(value[key])]));
 const statusFor = asset => asset.sourceStatus === '已停用' ? 'disabled' : asset.busy ? 'checking' : asset.status === 'ready' ? 'connected' : asset.status === 'failed' ? 'error' : 'planned';
 const STATE = { connected: ['已连通', 'green'], planned: ['待测试', 'gray'], error: ['连通失败', 'red'], checking: ['检查中', 'blue'], disabled: ['源已停用', 'gray'] };
@@ -12,7 +12,16 @@ let activePicker = null;
 /** Model purpose is chosen by the caller, never granted through a permanent role. */
 export function listPickerResources(kind = 'model') {
   if (!TYPES[kind]) throw new Error('资源类型仅支持 model 或 agent');
-  const catalog = kind === 'model' ? store.models : store.agents;
+  if(kind==='model')return [...listModelResources()].reverse().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).map(asset=>{
+    const entry=store.models.find(row=>row.id===`${asset.id}@${asset.version}`)||store.models.find(row=>row.id===asset.id)||{};
+    return {...copyResource(entry),id:entry.id||`${asset.id}@${asset.version}`,assetId:asset.id,assetVersion:asset.version,assetSnapshot:structuredClone(asset),
+      name:asset.name,displayName:asset.name,kind,version:asset.version,versionLabel:assetVersionLabel(asset),
+      status:statusFor(asset),sourceStatus:asset.sourceStatus,connectionRevision:asset.connectionRevision,
+      source:!asset.platformConnectionId&&asset.source==='人工上传'?'手动上传':asset.source||'手动上传',sourceKind:asset.sourceKind||'manual',
+      sourceRecordId:asset.sourceRecordId||asset.id,sourceDataset:asset.sourceDataset||'',
+      apiModel:asset.apiModel,baseUrl:asset.baseUrl,apiType:asset.apiType,capabilities:asset.capabilities||[],verificationMode:'demo',actualConnectionVerified:false};
+  });
+  const catalog = store.agents;
   const assets = listAssets({ kind });
   const known = new Set(assets.map(asset => asset.id));
   const rows = assets.flatMap(current => listAssetVersions(current.id).filter(asset=>kind!=='model'||asset.version===current.latestVersion).map(asset => {
@@ -20,7 +29,7 @@ export function listPickerResources(kind = 'model') {
     const entry = catalog.find(row => row.id === versionId) || catalog.find(row => row.id === asset.id) || {};
     const resource = { ...copyResource(entry), assetId: asset.id, assetVersion: asset.version, assetSnapshot: structuredClone(asset),
       id: entry.id || versionId, name: kind==='model'?asset.name:entry.name || asset.name, displayName: asset.name, kind, version: asset.version, versionLabel:assetVersionLabel(asset),
-      status: statusFor(asset), source: !asset.platformConnectionId && asset.source === '人工上传' ? '手动上传' : asset.source || '手动上传', sourceKind: asset.sourceKind || 'manual',
+      status: statusFor(asset), sourceStatus: asset.sourceStatus, connectionRevision: asset.connectionRevision, source: !asset.platformConnectionId && asset.source === '人工上传' ? '手动上传' : asset.source || '手动上传', sourceKind: asset.sourceKind || 'manual',
       sourceRecordId: asset.sourceRecordId || asset.id, sourceDataset: asset.sourceDataset || '',
       apiModel: asset.apiModel || entry.apiModel, image: asset.image || entry.image,
       capabilities: asset.capabilities || [], intakeMode:asset.intakeMode, verificationMode: asset.intakeMode==='configuration'?'configuration':'demo', actualConnectionVerified: false };
@@ -72,18 +81,20 @@ export function openResourcePicker({ kind = 'model', value = '', onSelect, title
     const all = resources();
     const chosen = all.find(row => row.id === selectedId);
     const q = query.trim().toLowerCase();
-    const visible = all.filter(row => (!q || [row.displayName,row.name,row.id,row.apiModel,row.image,row.source].join(' ').toLowerCase().includes(q)) && (!source || row.source === source) && (!state || row.status === state));
+    const visible = all.filter(row => (!q || (kind==='model'?[row.displayName,row.name,row.apiModel,row.baseUrl]:[row.displayName,row.name,row.id,row.assetId,row.image,row.source]).join(' ').toLowerCase().includes(q)) && (!source || row.source === source) && (!state || row.status === state));
     const count = Math.max(1, Math.ceil(visible.length / UI.PAGE_SIZE));
     page = Math.min(page, count);
     const pageRows = visible.slice((page - 1) * UI.PAGE_SIZE, page * UI.PAGE_SIZE);
     const sources = [...new Set(all.map(row => row.source))];
     layer.innerHTML = `<section class="resource-picker" role="dialog" aria-modal="true" aria-labelledby="resource-picker-title">
-      <header class="rp-head"><div><h2 id="resource-picker-title">${UI.esc(title || `选择${TYPES[kind]}资源`)}</h2><p>从已接入资源中选择，所选配置会随任务保留。</p></div><button type="button" class="icon-btn" data-rp-action="close" aria-label="关闭资源选择">×</button></header>
-      <div class="rp-filters"><label class="rp-search"><span>搜索</span><input type="search" data-rp-query value="${UI.esc(query)}" placeholder="搜索名称或模型标识" aria-label="搜索资源"></label>${kind==='model'?'':`<label><span>来源</span><select data-rp-source aria-label="资源来源"><option value="">全部来源</option>${sources.map(s => `<option${s === source ? ' selected' : ''} value="${UI.esc(s)}">${UI.esc(s)}</option>`).join('')}</select></label>`}<label><span>接入状态</span><select data-rp-state aria-label="接入状态"><option value="">全部状态</option>${Object.entries(STATE).filter(([key]) => key !== 'checking').map(([key,[label]]) => `<option value="${key}"${state === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label></div>
-      <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th class="rp-select-col"></th><th>资源名称</th><th>${kind === 'model' ? '模型标识' : '运行镜像'}</th><th>${kind==='model'?'API 地址':'来源'}</th><th>接入状态</th><th>操作</th></tr></thead><tbody>${pageRows.map(row => {
-        const busy = checking.has(row.id); const [label,tone] = row.intakeMode==='configuration'&&row.status==='connected'?['已登记','green']:STATE[busy ? 'checking' : row.status] || ['待检查','gray'];
-        return `<tr data-rp-row="${UI.esc(row.id)}" class="${selectedId === row.id ? 'selected' : ''}"><td><input type="radio" name="rp-resource" data-rp-select="${UI.esc(row.id)}" ${selectedId === row.id ? 'checked' : ''} ${selectable(row) ? '' : 'disabled'} aria-label="选择 ${UI.esc(row.displayName)}${kind==='model'?'':' '+UI.esc(row.versionLabel||row.version)}"></td><td><strong>${UI.esc(row.displayName)}</strong>${kind==='model'?'':`<small>${UI.esc(row.versionLabel||row.version)} · ${UI.esc(row.assetId || row.id)}</small>`}</td><td class="rp-identity">${UI.esc(kind === 'model' ? row.apiModel || '—' : row.image || '—')}</td><td class="rp-identity">${kind==='model'?UI.esc(row.baseUrl||row.assetSnapshot?.baseUrl||'—'):UI.esc(row.source)+(row.sourceRecordId&&row.sourceRecordId!==row.assetId?`<small>源记录 ${UI.esc(row.sourceRecordId)}</small>`:'')}</td><td>${UI.badge(label,tone)}</td><td>${row.intakeMode==='configuration'?'—':`<button type="button" class="link-btn" data-rp-test="${UI.esc(row.id)}" ${busy || row.status === 'disabled' ? 'disabled' : ''}>${busy ? '检查中…' : '测试连通'}</button>`}</td></tr>`;
-      }).join('') || '<tr><td colspan="6" class="rp-empty">没有匹配资源，请调整筛选或先在资产接入中添加。</td></tr>'}</tbody></table></div>
+      <header class="rp-head"><div><h2 id="resource-picker-title">${UI.esc(title || `选择${TYPES[kind]}`)}</h2><p>从已接入资源中选择，所选配置会随任务保留。</p></div><button type="button" class="icon-btn" data-rp-action="close" aria-label="关闭资源选择">×</button></header>
+      <div class="rp-filters"><label class="rp-search"><span>搜索</span><input type="search" data-rp-query value="${UI.esc(query)}" placeholder="${kind==='model'?'模型名称、模型标识、API 地址':'搜索 ID、名称或运行镜像'}" aria-label="搜索资源"></label><label><span>接入状态</span><select data-rp-state aria-label="接入状态"><option value="">全部状态</option>${Object.entries(STATE).filter(([key])=>kind!=='model'||['connected','planned','error'].includes(key)).map(([key,[label]]) => `<option value="${key}"${state === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label>${kind==='agent'?`<label><span>来源</span><select data-rp-source aria-label="资源来源"><option value="">全部来源</option>${sources.map(s => `<option${s === source ? ' selected' : ''} value="${UI.esc(s)}">${UI.esc(s)}</option>`).join('')}</select></label>`:''}</div>
+      <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th class="rp-select-col"></th>${kind==='model'?'<th>模型名称</th><th>接入状态</th><th>模型标识</th><th>API 地址</th>':'<th>资产 ID</th><th>资源名称</th><th>接入状态</th><th>运行镜像</th><th>来源</th>'}<th>操作</th></tr></thead><tbody>${pageRows.map(row => {
+        const busy=checking.has(row.id),[label,tone]=row.intakeMode==='configuration'&&row.status==='connected'?['已登记','green']:STATE[busy?'checking':row.status]||['待检查','gray'];
+        const select=`<td><input type="radio" name="rp-resource" data-rp-select="${UI.esc(row.id)}" ${selectedId===row.id?'checked':''} ${selectable(row)?'':'disabled'} aria-label="选择 ${UI.esc(row.displayName)}${kind==='model'?'':' '+UI.esc(row.versionLabel||row.version)}"></td>`;
+        const cells=kind==='model'?`<td><button type="button" class="link-btn" data-rp-detail="${UI.esc(row.id)}">${UI.esc(row.displayName)}</button></td><td>${UI.badge(label,tone)}</td><td class="rp-identity">${UI.esc(row.apiModel||'—')}</td><td class="rp-identity">${UI.esc(row.baseUrl||'—')}</td>`:`<td><button type="button" class="link-btn" data-rp-detail="${UI.esc(row.id)}">${UI.esc(row.assetId||row.id)}</button></td><td><strong>${UI.esc(row.displayName)}</strong><small>${UI.esc(row.versionLabel||row.version)} · ${UI.esc(row.assetId||row.id)}</small></td><td>${UI.badge(label,tone)}</td><td class="rp-identity">${UI.esc(row.image||'—')}</td><td>${UI.esc(row.source)}</td>`;
+        return `<tr data-rp-row="${UI.esc(row.id)}" class="${selectedId===row.id?'selected':''}">${select}${cells}<td>${row.intakeMode==='configuration'?'—':`<button type="button" class="link-btn" data-rp-test="${UI.esc(row.id)}" ${busy||row.status==='disabled'?'disabled':''}>${busy?'检查中…':'测试连通'}</button>`}</td></tr>`;
+      }).join('')||`<tr><td colspan="${kind==='model'?6:7}" class="rp-empty">没有匹配资源，请调整筛选或先在资产接入中添加。</td></tr>`}</tbody></table></div>
       ${UI.pager({ page, count, total: visible.length })}
       <div class="rp-status" role="status">${UI.esc(message || (kind==='agent'&&allowUnverified?'选择靶标后需在任务中完成运行验证，通过后才能开始演练。':'连通测试为本地演示检查，不发送真实模型请求，也不读取或验证实际密钥。'))}</div>
       <footer class="rp-foot"><span>${chosen ? '已选：' + UI.esc(chosen.displayName) + (kind==='model'?'':' · ' + UI.esc(chosen.versionLabel||chosen.version)) : '尚未选择资源'}<small>共 ${visible.length} 项</small></span><div><button type="button" class="btn" data-rp-action="close">取消</button><button type="button" class="btn primary" data-rp-action="confirm" ${selectable(chosen) ? '' : 'disabled'}>确认选择</button></div></footer>
@@ -110,6 +121,17 @@ export function openResourcePicker({ kind = 'model', value = '', onSelect, title
       if (!selectable(chosen)) return;
       close(); onSelect(structuredClone(chosen)); return;
     }
+    const detailId=event.target.closest('[data-rp-detail]')?.dataset.rpDetail;
+    if (detailId) {
+      const row=resources().find(item=>item.id===detailId); if(!row)return;
+      layer.querySelector('.rp-resource-detail')?.remove();
+      const detail=document.createElement('section'); detail.className='rp-resource-detail';
+      const fields=kind==='model'?[['模型名称',row.displayName],['接入状态',(STATE[row.status]||['待测试'])[0]],['模型标识',row.apiModel],['API 地址',row.baseUrl]]:
+        [['资产 ID',row.assetId||row.id],['资源名称',row.displayName],['接入状态',(STATE[row.status]||['待检查'])[0]],['运行镜像',row.image],['来源',row.source],['版本',row.versionLabel||row.version]];
+      detail.innerHTML=`<strong>${UI.esc(row.displayName)}</strong><button type="button" class="link-btn" data-rp-hide-detail>收起</button>${UI.kvTable(fields.map(([label,value])=>[label,UI.esc(value||'—')]))}`;
+      layer.querySelector('.rp-foot').before(detail);return;
+    }
+    if(event.target.closest('[data-rp-hide-detail]')){layer.querySelector('.rp-resource-detail')?.remove();return;}
     const testId = event.target.closest('[data-rp-test]')?.dataset.rpTest;
     if (testId) {
       const row = resources().find(item => item.id === testId);

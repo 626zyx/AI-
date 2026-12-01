@@ -4,6 +4,10 @@
 !/index.html
 !/src/
 !/results/
+!/assets/
+!/_tools/
+/_tools/*
+!/_tools/serve.py
 !/serve.py
 !/启动服务.bat
 !/package.json

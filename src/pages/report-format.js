@@ -30,29 +30,54 @@ export function reportDocument(sections) {
   return `<article class="rr-analysis rr-document" aria-label="报告结果分析"><nav class="rr-document-index" style="grid-row:1 / span ${Math.max(1, visibleSections.length)}" aria-label="报告章节导航"><ul>${contents.join('')}</ul></nav>${body}</article>`;
 }
 
+const reportNavigation = new WeakMap();
+
 export function mountReportDocument(host) {
   const report = host?.querySelector('.rr-document');
   if (!report) return () => {};
   const sections = [...report.querySelectorAll('.rr-section')];
   const links = [...report.querySelectorAll('.rr-document-index button')];
-  const update = () => {
-    const readingTop = host.getBoundingClientRect().top + 44;
-    const atEnd = host.scrollTop > 0 && host.scrollHeight - host.scrollTop - host.clientHeight <= 2;
-    const active = atEnd ? sections.at(-1) : sections.filter(section => section.getBoundingClientRect().top <= readingTop).at(-1) || sections[0];
-    links.forEach(link => {
-      if (link.getAttribute('aria-controls') === active?.id) link.setAttribute('aria-current', 'location');
-      else link.removeAttribute('aria-current');
-    });
+  const nav = report.querySelector('.rr-document-index');
+  const win = host.ownerDocument.defaultView;
+  const anchorOffset = () => win.getComputedStyle(report).display === 'block' ? Math.max(20, (nav?.offsetHeight || 0) + 12) : 20;
+  const setActive = section => links.forEach(link => {
+    if (link.getAttribute('aria-controls') === section?.id) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  });
+  // Leave only the space needed to bring the final heading to the reading position.
+  // Without it, short final chapters all clamp to the same bottom scroll position.
+  const ensureAnchorSpace = () => {
+    if (!host.clientHeight || !sections.length) return;
+    const existing = parseFloat(report.style.getPropertyValue('--report-anchor-space')) || 0;
+    const lastTop = sections.at(-1).getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
+    const baseMaximum = host.scrollHeight - host.clientHeight - existing;
+    report.style.setProperty('--report-anchor-space', `${Math.max(0, Math.ceil(lastTop - anchorOffset() - baseMaximum))}px`);
   };
+  const update = () => {
+    const readingTop = host.getBoundingClientRect().top + anchorOffset() + 1;
+    setActive(sections.filter(section => section.getBoundingClientRect().top <= readingTop).at(-1) || sections[0]);
+  };
+  const jump = section => {
+    ensureAnchorSpace();
+    host.scrollTop = Math.max(0, host.scrollTop + section.getBoundingClientRect().top - host.getBoundingClientRect().top - anchorOffset());
+    section.focus({ preventScroll: true });
+    setActive(section);
+  };
+  const resize = () => { ensureAnchorSpace(); update(); };
+  reportNavigation.set(report, jump);
   host.addEventListener('scroll', update, { passive: true });
+  win.addEventListener('resize', resize);
+  ensureAnchorSpace();
   update();
-  return () => host.removeEventListener('scroll', update);
+  return () => { host.removeEventListener('scroll', update); win.removeEventListener('resize', resize); reportNavigation.delete(report); };
 }
 
 export const actions = {
   reportJump(id) {
     const section = document.getElementById(id);
     if (!section?.classList.contains('rr-section')) return;
+    const jump = reportNavigation.get(section.closest('.rr-document'));
+    if (jump) return jump(section);
     section.scrollIntoView({ behavior: 'auto', block: 'start' });
     section.focus({ preventScroll: true });
   },

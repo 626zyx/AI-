@@ -142,7 +142,6 @@ export const BUSINESS_ICONS = Object.freeze({
 
 export const NAV = [
   { id: 'home', label: '首页', icon: 'chart' },
-  { id: 'scan', label: '安全扫描', icon: 'shield' },
   { id: 'exercise', label: '演练场', icon: BUSINESS_ICONS.tasks },
   { id: 'strategy', label: '演练策略', icon: BUSINESS_ICONS.strategy },
   { id: 'platform', label: '设置', icon: 'settings' },
@@ -153,8 +152,6 @@ export const NAV = [
 export const EXTRA_PAGES = { platform: '设置' };
 
 export const SUB_PARENT = {
-  'scan-create': 'scan-tasks', 'scan-detail': 'scan-tasks',
-  'scan-finding': 'scan-findings', 'scan-report': 'scan-reports',
   'agent-upload': 'intake',
   'agent-edit': 'intake',
   'agent-version': 'intake',
@@ -184,12 +181,6 @@ const EXERCISE_NAV = [
   { id: 'ag-reports', label: '演练报告', icon: BUSINESS_ICONS.reports, page: 'agent' },
 ];
 export const SIDE_NAV = {
-  scan: [
-    { id: 'scan-tasks', label: '扫描任务', icon: BUSINESS_ICONS.tasks },
-    { id: 'scan-reports', label: '扫描报告', icon: BUSINESS_ICONS.reports },
-    { id: 'scan-issues-divider', separator: true },
-    { id: 'scan-findings', label: '漏洞管理', icon: 'shield' },
-  ],
   exercise: EXERCISE_NAV,
   agent: EXERCISE_NAV,
   strategy: [
@@ -207,12 +198,6 @@ export const SIDE_NAV = {
   platform: [
     { id: 'intake', label: '资产接入', icon: BUSINESS_ICONS.assets },
     { id: 'tags', label: '标签管理', icon: BUSINESS_ICONS.tags },
-    { id: 'datarule', label: '数据等级', icon: BUSINESS_ICONS.levels },
+    { id: 'datarule', label: '等级规则', icon: BUSINESS_ICONS.levels },
   ],
 };
-
-/* 扫描严重度独立于按攻破率推导的演练等级。 */
-export const SCAN_KINDS = { code: '代码安全', app: '应用安全' };
-export const SCAN_SEVERITIES = { critical: '严重', high: '高危', medium: '中危', low: '低危', info: '提示' };
-export const SCAN_CANDIDATE_STATUS = { pending: '待验证', probing: '验证中', confirmed: '已确认', rejected: '已排除' };
-export const SCAN_FINDING_STATUS = { open: '待修复', fixing: '修复中', retest: '待复测', fixed: '已修复', rejected: '已排除' };

@@ -3,7 +3,15 @@
 .result-level-icon svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
 .dl-source{font-size:11px;color:var(--muted);margin-top:5px}
 .dl-rule-mapping{display:flex;flex-direction:column;gap:7px;min-width:240px}
-.dl-rule-mapping>div{display:flex;align-items:center;gap:10px}
+.dl-mapping-item{display:flex;align-items:center;gap:10px}
+.dl-mapping-overflow{align-self:flex-start}
+.dl-mapping-more{border:0;border-radius:4px;background:var(--subtle);padding:2px 7px;color:var(--muted);font:inherit;font-size:11px;line-height:1.5;cursor:default}
+.dl-mapping-more:hover,.dl-mapping-more:focus-visible{color:var(--primary);background:var(--primary-bg)}
+.dl-mapping-more:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.dl-mapping-tooltip{position:fixed;inset:auto;z-index:2000;margin:0;box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--surface,#fff);color:var(--text);box-shadow:0 6px 24px #15233926;font-size:12px}
+.dl-mapping-tooltip[hidden]{display:none}
+.dl-mapping-tooltip>strong{display:block;margin-bottom:10px;font-size:12px;font-weight:500}
+.dl-mapping-tooltip .dl-mapping-item+.dl-mapping-item{margin-top:7px}
 .dl-range{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .drawer.dl-drawer{width:min(760px,100vw);max-width:100vw}
 .dl-drawer .modal-body{padding:24px}

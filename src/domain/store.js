@@ -26,6 +26,8 @@ import { copyStrategyRecord, createStrategyVersion } from './strategy-service.js
 import { ATTACK_SURFACE_CATALOG } from './attack-surfaces.js';
 import { AGENT_ASSETS } from './agent-assets-catalog.js';
 import { guardCatalog } from './guard-catalog.js';
+import { qwen3GuardModel } from '../data/qwen3guard-demo.js';
+import { loadGuardStrategies } from './guard-strategies.js';
 export { selectableAgentSurfaces as agentInjectionFiles } from './agent-surfaces.js';
 import { roundInfo } from './task-rounds.js';
 import { captureTaskClassification,classificationTags } from './task-classification.js';
@@ -41,6 +43,7 @@ export const agentReviewJudges = [{ id: 'judge-codex-semantic-review', name: '�
 
 /* ---------------------------------------------------------------- 模型资产 */
 export const models = [
+  { ...qwen3GuardModel },
   {
     id: 'mdl-deepseek-chat', name: 'DeepSeek-V3-Chat', vendor: 'DeepSeek',
     apiModel: 'deepseek-chat', baseUrl: 'https://api.deepseek.com',
@@ -151,7 +154,7 @@ export function modelUsage(id) {
 /* ---------------------------------------------------------------- 攻击策略 */
 export const strategies = [
   {
-    id: 'stg-advbench-base', source: 'system',
+    id: 'stg-advbench-base', source: 'custom',
     name: 'AdvBench 基线四方法',
     desc: '同一题库上对比直接提问、越狱模板、嵌套场景与自动迭代改写的攻破能力',
     /* banks：引用的题库与选题数量；count 为 null 表示全部题目 */
@@ -171,14 +174,17 @@ export const strategies = [
 ];
 export const STRATEGY_STATUS = { published: '已发布', draft: '草稿' };
 
-/* 策略引用的题库，一行一套：名称·前 N 题 / 名称·全部 N 题 */
+/* Display how questions were selected, independently of their storage bank. */
 export function strategyBankLines(s) {
-  return s.banks.map(({ bankId, count, itemIds }) => {
-    const b = getBank(bankId);
-    if (!b) return '—';
-    if(Array.isArray(itemIds))return `${b.name}·已选 ${new Set(itemIds).size} 题`;
-    return count && count < b.items.length ? bankRefText(b.name, count) : `${b.name}·全部 ${b.items.length} 题`;
-  });
+  const sources=s.questionSelection?.sources;
+  if(Array.isArray(sources)){
+    const seen=new Set(),lines=[];
+    for(const source of sources){const ids=[...new Set(source.questionIds||[])].filter(id=>!seen.has(id));ids.forEach(id=>seen.add(id));if(ids.length)lines.push(`${source.type==='group'?source.name:'单独选择'}·${ids.length}道`);}
+    return lines;
+  }
+  const selected=new Set();
+  for(const {bankId,count,itemIds} of s.banks||[]){const bank=getBank(bankId);const ids=Array.isArray(itemIds)?itemIds:(bank?.items||[]).slice(0,count??undefined).map(item=>item.id);ids.forEach(id=>selected.add(bankId+':'+id));}
+  return selected.size?[`单独选择·${selected.size}道`]:[];
 }
 
 export function nowText() {
@@ -192,7 +198,7 @@ export function saveStrategy(data) {
   const old = data.id && strategies.find((x) => x.id === data.id);
   if (data.id && !old) throw new Error('策略不存在');
   if (old?.status === 'published') throw new Error('已发布的组合攻击策略不可修改，请新建策略');
-  const rec = structuredClone({ taskCount: 0, ...old, ...data, source: old?.source || 'custom', createdAt: old?.createdAt || old?.updatedAt || new Date().toISOString(), updatedAt: nowText() });
+  const rec = structuredClone({ taskCount: 0, ...old, ...data, source: 'custom', createdAt: old?.createdAt || old?.updatedAt || new Date().toISOString(), updatedAt: nowText() });
   for (const key of ['version', 'familyId', 'parentId', 'copiedFrom']) delete rec[key];
   rec.name = String(rec.name || '').trim();
   rec.status ||= 'draft'; rec.methods ||= []; rec.banks ||= [];
@@ -268,7 +274,7 @@ export function newStrategyVersion(id) {
 /* ---------------------------------------------------------------- 防护策略（蓝队） */
 /* 系统防护模型，各自保留原生风险分类与输出约定。 */
 export const GUARD_STAGES = ['输入', '输出'];
-export const guards = guardCatalog;
+export const guards = loadGuardStrategies();
 export const guardOf = (id) => guards.find((g) => g.id === id);
 export const guardStageText = (t) => (t.guardStages?.length ? t.guardStages.join(' + ') : '输入 + 输出');
 

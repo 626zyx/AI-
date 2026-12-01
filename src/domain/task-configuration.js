@@ -50,11 +50,14 @@ export function buildModelConfiguration(data, catalog, { draft = false } = {}) {
   for (const [id, found, message] of [[data.targetId, target, '请选择靶标'], ...(attackMode==='strategy'?[[data.strategyId, strategy, '请选择已发布的攻击策略']]:[]), [data.judgeId, judge, '请选择裁判模型']]) {
     if ((!draft || id) && !found) throw new Error(message);
   }
+  const guardConfigured = data.guardConfigured !== false;
+  if (!draft && !guardConfigured) throw new Error('请选择是否启用防护策略');
   const guardEnabled = data.guardEnabled === true || (data.guardEnabled === undefined && !!data.guardId);
   const guard = guardEnabled ? catalog.guards.find(g => g.id === (data.guardId || 'grd-content-review')) : null;
-  if (guardEnabled && !guard) throw new Error('蓝队防护策略不可用');
+  if (guardEnabled && (!guard || guard.status === 'draft')) throw new Error('蓝队防护策略不可用');
   const suppliedStages = Array.isArray(data.guardStages) ? data.guardStages : [];
   if (suppliedStages.some(s => !['输入', '输出'].includes(s))) throw new Error('蓝队防护位置无效');
+  if (guardEnabled && suppliedStages.some(stage => !(guard.stages || ['输入', '输出']).includes(stage))) throw new Error('所选防护策略不支持该防护位置');
   const guardStages = guardEnabled ? ['输入', '输出'].filter(s => suppliedStages.includes(s)) : [];
   if (!draft && guardEnabled && !guardStages.length) throw new Error('请选择蓝队防护位置');
   const banks=resolveModelBankSelections(attack?.banks||[],catalog.banks);
@@ -98,7 +101,7 @@ export function buildModelConfiguration(data, catalog, { draft = false } = {}) {
     ...(attack?.questionSelection?{questionSelection:copy(attack.questionSelection)}:{}),
     modelQuestionSnapshots,
     bankName: banks.map(b => b.name).join('、'), bankCount, methods, total: bankCount * methods.length,
-    guardEnabled, guardId: guard?.id || null, guardName: guard?.name || null, guardStages,
+    guardConfigured, guardEnabled, guardId: guard?.id || null, guardName: guard?.name || null, guardStages, guardSnapshot:guard?copy(guard):null,
     judgeId: judge?.id || '', judgeName: judge?.name || '', evaluationMetrics: ['asr'],
     ...modelEvaluatorConfiguration(data, { draft }),
     attackerId: attacker?.id || null, attackerName: attacker?.name || null,

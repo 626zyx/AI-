@@ -69,29 +69,30 @@ export function taskListPage(type='model',draftsOnly=false){
   const targets=[...new Map(all.filter(t=>t.targetId).map(t=>[targetKey(t,type),t.targetName])).entries()];
   const rows=all.filter(t=>(v.status==='all'||t.status===v.status)&&(v.targetId==='all'||targetKey(t,type)===v.targetId)&&`${t.name} ${t.targetName} ${t.id}`.toLowerCase().includes(v.q.trim().toLowerCase()));
   const date=t=>t.createdAt||t.startedAt||'';
-  const sortDate=t=>{const value=v.sortKey==='createdAt'?date(t):t.finishedAt;return value?Date.parse(value):null;};
+  const updated=t=>t.updatedAt||t.finishedAt||t.startedAt||t.createdAt||'';
+  const sortDate=t=>{const value=v.sortKey==='createdAt'?date(t):updated(t);return value?Date.parse(value):null;};
   rows.sort((a,b)=>compareValues(sortDate(a),sortDate(b),v.sortDesc));
   return `${UI.pageHead('演练任务',{actions:UI.btn('新建演练任务',{kind:'primary',ico:'plus',onclick:type==='agent'?'App.newAgTask()':'App.newTask()'})})}
   ${UI.filters({search:{id:`tl-${type}-q`,label:'搜索',value:v.q,placeholder:'搜索任务或靶标',oninput:`App.taskListFilter('${type}','q',this.value)`},selects:[
-    {id:`tl-${type}-target`,label:'演练对象',value:v.targetId,options:[['all','全部对象'],...targets],onchange:`App.taskListFilter('${type}','targetId',this.value)`},
-    {id:`tl-${type}-status`,label:'任务状态',value:v.status,options:[['all','全部状态'],...Object.entries(TASK_STATUS).map(([k,s])=>[k,s.label])],onchange:`App.taskListFilter('${type}','status',this.value)`},
+    {id:`tl-${type}-target`,label:'靶标',value:v.targetId,options:[['all','全部靶标'],...targets],onchange:`App.taskListFilter('${type}','targetId',this.value)`},
+    {id:`tl-${type}-status`,label:'状态',value:v.status,options:[['all','全部状态'],...Object.entries(TASK_STATUS).map(([k,s])=>[k,s.label])],onchange:`App.taskListFilter('${type}','status',this.value)`},
   ]})}
   ${UI.card('',`<div class="tl-task-table">${UI.pagedTable(`tasks-${type}`,[
     {title:'任务名称',width:'220px',render:t=>`<button class="link-btn tl-task-name" title="${UI.esc(t.name)}" onclick="App.taskOpen('${t.id}','${type}')">${UI.esc(t.name)}</button>`},
-    {title:'演练对象',width:'170px',render:t=>summaryCell(t.targetName||'未选择')},
+    {title:'靶标',width:'170px',render:t=>summaryCell(t.targetName||'未选择')},
     {title:'任务配置',width:'340px',render:t=>summaryCell(taskListConfiguration(t,type).attack)},
     ...(type==='model'?[{title:'防护配置',width:'220px',render:t=>summaryCell(taskListConfiguration(t,type).guard)}]:[]),
     {title:'状态',width:'100px',render:t=>UI.statusPill(t.status)},
     {title:'完成 / 总单元',width:'170px',render:t=>`<div class="tl-progress${t.status==='running'?' is-running':t.status==='done'?' is-done':''}" role="progressbar" aria-label="${UI.esc(t.name)}执行进度" aria-valuemin="0" aria-valuemax="${t.total||0}" aria-valuenow="${t.units?.length||0}"><span class="tl-progress-count"><strong class="num">${t.units?.length||0} / ${t.total||0}</strong> 单元</span>${UI.progressBar(t.progress||0,{showText:false})}</div>`},
     {title:'创建时间',width:'160px',sort:{direction:sortDirection(v,'createdAt'),onclick:`App.taskListSort('${type}','createdAt')`},render:t=>UI.esc(date(t)?new Date(date(t)).toLocaleString('sv-SE',{hour12:false}):'—')},
-    {title:'结束时间',width:'160px',sort:{direction:sortDirection(v,'finishedAt'),onclick:`App.taskListSort('${type}','finishedAt')`},render:t=>UI.esc(t.finishedAt||'—')},
+    {title:'更新时间',width:'160px',sort:{direction:sortDirection(v,'updatedAt'),onclick:`App.taskListSort('${type}','updatedAt')`},render:t=>UI.esc(updated(t)?new Date(updated(t)).toLocaleString('sv-SE',{hour12:false}):'—')},
     {title:'操作',width:'290px',cls:'actions',render:t=>`<div class="row-actions tl-row-actions" data-task-status="${t.status}">${operations(t,type)}</div>`},
   ],rows,'暂无匹配任务')}</div>`,'',true)}`;
 }
 
 export const actions={
   taskListFilter(type,key,value){if(!['q','targetId','status'].includes(key))return;views[type][key]=value;UI.resetPage(`tasks-${type}`);router.nav(...taskRoute(type));},
-  taskListSort(type,key='createdAt'){if(!['createdAt','finishedAt'].includes(key))return;toggleSort(views[type],key);router.nav(...taskRoute(type));},
+  taskListSort(type,key='createdAt'){if(!['createdAt','updatedAt'].includes(key))return;toggleSort(views[type],key);router.nav(...taskRoute(type));},
   taskOpen:openTaskPage,taskReport:openTaskReport,
   async taskStart(id,type='model'){try{const task=getTask(id,type);if(!taskCanStart(task,type))throw Error(type==='model'?'请编辑任务配置并完成最小验证后再开始演练':'请先完成任务配置和靶标验证');if(task.status==='draft')await store.saveTask({...task,...task.configSnapshot,id,name:task.name,description:task.description,objectType:type});await store.startTask(id,type);openTaskPage(id,type);}catch(e){UI.toast(e.message);}},
   async taskStop(id,type='model'){try{await store.stopTask(id,type);UI.toast('演练已终止，已完成记录已保留');}catch(e){UI.toast(e.message);}},

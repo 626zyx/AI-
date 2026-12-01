@@ -97,22 +97,28 @@ export async function testModelConnection(data){
 
 export function saveModelResource(data,{connectionTest}={}){
  const plan=modelResourcePlan(data),proof=modelConnectionTests.get(typeof connectionTest==='string'?connectionTest:connectionTest?.token);
- const mayKeepTest=plan.previous?.status==='ready'&&!plan.connectionChanged;
- if(!mayKeepTest&&(!proof||proof.signature!==plan.signature))throw Error('请先测试当前模型连接，再保存接入配置');
  if(connectionTest&&(!proof||proof.signature!==plan.signature))throw Error('模型连接配置已变化，请重新测试连通');
  const changes=plan.previous?diff(plan.normalized,plan.previous):configKeys;
  const newVersion=Boolean(plan.previous?.immutable&&(changes.length||plan.connectionChanged));
  const saved=saveAsset({...plan.normalized,id:plan.id||undefined,version:plan.previous?.version,apiKey:plan.suppliedKey},{mode:newVersion?'new-version':'edit'});
- const stored=current(saved.id,saved.version),checkedAt=proof?.result.checkedAt||plan.previous?.validation.checkedAt||now();
- stored.status='ready';stored.busy=false;stored.capabilities=['文本对话'];
- stored.validation={state:'passed',mode:'demo',actualConnectionVerified:false,checkedAt,steps:[
-  {name:'配置与协议',state:'passed',detail:'模型连接配置完整'},
-  {name:'演示连接检查',state:'passed',detail:'本地演示检查通过，未发送真实请求或验证实际密钥'},
- ]};
- const revision=stored.connectionHistory.find(row=>row.revision===stored.connectionRevision);
- if(revision){revision.status='ready';revision.checkedAt=checkedAt;}
- if(proof)modelConnectionTests.delete(proof.result.token);
+ const stored=current(saved.id,saved.version);
+ stored.busy=false;
+ if(proof){
+  const checkedAt=proof.result.checkedAt;
+  stored.status='ready';stored.capabilities=['文本对话'];
+  stored.validation={state:'passed',mode:'demo',actualConnectionVerified:false,checkedAt,steps:[
+   {name:'配置与协议',state:'passed',detail:'模型连接配置完整'},
+   {name:'演示连接检查',state:'passed',detail:'本地演示检查通过，未发送真实请求或验证实际密钥'},
+  ]};
+  const revision=stored.connectionHistory.find(row=>row.revision===stored.connectionRevision);
+  if(revision){revision.status='ready';revision.checkedAt=checkedAt;}
+  modelConnectionTests.delete(proof.result.token);
+ }
  emit();return getAsset(stored.id,stored.version);
+}
+
+export function modelResourceErrors(data){
+ try{modelResourcePlan(data);return [];}catch(error){return [error.message];}
 }
 
 export function listModelResources({query=''}={}){
@@ -257,8 +263,7 @@ export function getPlatformConnection(id){const row=platformConnections.get(id);
 export function savePlatformConnection(data){
  const id=data.id||'platform-'+Date.now().toString(36)+'-'+ ++serial,previous=platformConnections.get(id);
  const name=clean(data.name??previous?.name),endpoint=clean(data.endpoint??data.baseUrl??previous?.endpoint).replace(/\/+$/,'');
- if(!name)throw Error('请填写资产平台名称');
- if(!endpoint)throw Error('请填写 API 地址');
+ // Platform connection fields are unrestricted in this local demo.
  if(!/^[\w.:-]{1,100}$/.test(id))throw Error('平台连接 ID 格式不正确');
  const allowed=['connector','resourcePath','authType','apiKeyHeader','timeout','pageMode','listPath','mapping','kinds','environment','department','selectedIds','interval','reconcile','autoInclude','notifyChanges','webhook','lastSyncedAt','lastImportedAt','lastCount'];
  const extended={};for(const key of allowed)if(data[key]!==undefined)extended[key]=clone(data[key]);

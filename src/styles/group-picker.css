@@ -3,12 +3,12 @@
 .rg-picker-form{gap:14px}
 .rg-group-metadata{display:grid;grid-template-columns:minmax(220px,1fr) minmax(280px,2fr);gap:20px}
 .rg-picker-form .ql-group-picker-head{margin:2px 0 0}
-.rg-picker-form>.filters{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:0}
-.rg-picker-form>.filters .filter.search{flex:1;min-width:220px}
+.rg-picker-form>.filters{display:flex;align-items:center;gap:14px;flex-wrap:nowrap;margin:0}
+.rg-picker-form>.filters .filter.search{flex:0 0 250px;min-width:190px}
 .rg-picker-form>.filters .filter.search input{width:100%}
 .rg-picker-table{min-width:0;max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-sm)}
 .rg-picker-table>.table-wrap{overflow:visible}
-.rg-group-modal .rg-picker-table table.grid{table-layout:fixed;min-width:1040px;margin:0}
+.rg-group-modal .rg-picker-table table.grid{table-layout:fixed;min-width:910px;margin:0}
 .rg-picker-table table.grid th{position:sticky;top:0;z-index:1;background:var(--subtle)}
 .rg-picker-table table.grid td{vertical-align:middle;height:48px}
 .rg-cell-text{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.6}

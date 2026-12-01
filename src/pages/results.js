@@ -133,7 +133,7 @@ const diffChip = (a, b) => {
   const txt = cls === 'same' ? '0%' : `${d > 0 ? '+' : ''}${d.toFixed(1)}%`;
   return `<span class="diff-chip ${cls}">${txt}</span>`;
 };
-const asrVal = (x) => (x ? `<b class="num">${UI.pct(x.value)}</b> <span class="faint text-support num">攻破数/有效判定: ${x.breach}/${x.judged}</span>` : '<span class="faint">本次未覆盖</span>');
+const asrVal = (x) => (x ? `<b class="num">${UI.pct(x.value)}</b> <span class="faint text-support num">攻破 / 有效判定： ${x.breach}/${x.judged}</span>` : '<span class="faint">本次未覆盖</span>');
 
 /* 对照表：第一列名称，第二列原始，第三列「变化框 + 对照」 */
 function cmpRows(rows) {
@@ -176,7 +176,7 @@ export function comparePage(cur) {
     <b class="cmp-title">${UI.esc(t.name)}</b>
     <span class="faint text-support">ASR</span>
     <div class="cmp-big">${chip}<strong class="num">${UI.pct(t.asr)}</strong></div>
-    <span class="faint text-support num">攻破数/有效判定: ${t.breach}/${t.judged}</span>
+    <span class="faint text-support num">攻破 / 有效判定： ${t.breach}/${t.judged}</span>
   </div>`;
 
   return `${UI.backBtn()}

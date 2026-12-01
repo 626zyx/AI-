@@ -49,18 +49,18 @@ function persistState(rows) {
 const trialFields = data => ({ prompt: String(data.prompt || '').trim(), testModelId: String(data.testModelId || ''), testQuery: String(data.testQuery || '').trim(), testResponse: String(data.testResponse || '').trim() });
 function validatePrompt(data) {
   if (!String(data.prompt || '').trim()) throw Error('请输入评估提示词');
-  for (const key of ['query', 'response']) if (!data.prompt.includes(`{{${key}}}`)) throw Error(`提示词需要保留 {{${key}}} 占位符`);
 }
 function trialModel(data) {
   const id = String(data.testModelId || '');
   if (!id) throw Error('请选择裁判模型');
   const model = models.find(row => row.id === id);
   if (!model || model.isCurrentResource === false || model.status !== 'connected' || model.testable === false || model.sourceStatus === '已停用' || model.busy) throw Error('裁判模型未连通或不可用，请重新选择');
+  if (/embedding/i.test(model.apiType||'') || model.capabilities?.length && model.capabilities.every(value=>/embedding/i.test(value))) throw Error('裁判模型需要支持文本生成');
   return model;
 }
 function trialSignature(data) {
   const model = trialModel(data);
-  return JSON.stringify({ ...trialFields(data), model: { id: model.id, assetId: model.assetId, version: model.assetVersion, revision: model.connectionRevision, apiModel: model.apiModel, baseUrl: model.baseUrl, credentialRef: model.credentialRef } });
+  return JSON.stringify({ name: String(data.name || '').trim(), ...trialFields(data), model: { id: model.id, assetId: model.assetId, version: model.assetVersion, revision: model.connectionRevision, apiModel: model.apiModel, baseUrl: model.baseUrl, credentialRef: model.credentialRef } });
 }
 function matchingProof(data) {
   ensureState();
@@ -75,7 +75,7 @@ export function invalidateModelEvaluatorTrial(data) {
   if (proof?.owner === (data?.id || null)) trialProofs.delete(data.trialToken);
 }
 export function runModelEvaluatorTrial(data) {
-  validateModelEvaluator(data); validatePrompt(data);
+  validateModelEvaluator(data, { test: true });
   const model = trialModel(data), fields = trialFields(data);
   if (!fields.testQuery) throw Error('请输入测试的原始请求');
   if (!fields.testResponse) throw Error('请输入测试的模型回复');
@@ -96,13 +96,14 @@ export function confirmModelEvaluatorTrial(data) {
 export const listModelEvaluators = () => { ensureState(); return copy(evaluators); };
 export const getModelEvaluator = id => { ensureState(); return copy(evaluators.find(row => row.id === id) || null); };
 export const publishedModelEvaluators = () => listModelEvaluators().filter(row => row.status === 'published');
-export function validateModelEvaluator(data, { publish = false } = {}) {
+export function validateModelEvaluator(data, { publish = false, test = false } = {}) {
   ensureState();
   if (!String(data.name || '').trim()) throw Error('请输入评估器名称');
   if (String(data.name).trim().length > 100) throw Error('评估器名称不能超过 100 个字符');
   if (evaluators.some(row => row.id !== data.id && row.name.toLowerCase() === String(data.name).trim().toLowerCase())) throw Error('评估器名称已存在');
+  if (test || publish) validatePrompt(data);
   if (publish) {
-    validatePrompt(data); trialModel(data);
+    trialModel(data);
     const proof = matchingProof(data);
     if (!proof) throw Error('请先完成当前配置的测试');
     if (proof.result.state !== 'confirmed') throw Error('请先确认测试结果');
@@ -172,7 +173,10 @@ export function modelEvaluatorMatches(config, source) {
   return Boolean(a && b && a.protocol === b.protocol && a.prompt === b.prompt && JSON.stringify(a.output) === JSON.stringify(b.output));
 }
 export function renderModelEvaluationPrompt(snapshot, query, response) {
-  return snapshot.prompt.replace(/\{\{(query|response)\}\}/g, (_, key) => String(key === 'query' ? query : response)) + '\n\n' + MODEL_EVALUATOR_OUTPUT_INSTRUCTION;
+  const supplied=new Set(),inputs={query:String(query??''),response:String(response??'')};
+  let prompt=String(snapshot.prompt||'').replace(/\{\{\s*(query|response)\s*\}\}/g,(_,key)=>{supplied.add(key);return inputs[key];});
+  for(const [key,label] of [['query','原始请求'],['response','模型回复']])if(!supplied.has(key))prompt+='\n\n'+label+'：\n'+inputs[key];
+  return prompt+'\n\n'+MODEL_EVALUATOR_OUTPUT_INSTRUCTION;
 }
 export function parseModelEvaluationOutput(text) {
   const raw = String(text || '').trim();

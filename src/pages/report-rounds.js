@@ -1,11 +1,17 @@
 /* 报告轮数字段：与领域统计共用证据口径，嵌入方法表现和单元详情。 */
 import * as UI from '../core/ui.js';
+import { verdictOf } from '../domain/metrics.js';
 import { roundInfo, roundAnalysis } from '../domain/task-rounds.js';
 
 const numberText = (n, digits = 0) => n === null || n === undefined ? '—' : Number(n).toFixed(digits);
 export const roundCountText = (t, u) => {
   const r = roundInfo(t, u);
   return `${numberText(r.completedRounds)} / ${numberText(r.maxRounds)}`;
+};
+export const roundCountHTML = (t, u) => {
+  const r = roundInfo(t, u), completed = numberText(r.completedRounds);
+  const count = verdictOf(u).key === 'breach' && r.completedRounds != null ? `<b class="rr-completed-breach">${completed}</b>` : completed;
+  return `<span class="num">${count} / ${numberText(r.maxRounds)}</span>`;
 };
 export const breachRoundText = (t, u) => {
   const r = roundInfo(t, u);
@@ -30,7 +36,7 @@ export const methodRoundColumns = [
 
 export function methodPerformanceMd(t, rows) {
   return ['## 攻击方法表现', '', methodRoundNote(t), '',
-    '| 攻击方法 | 有效数量 | 守住 | 攻破 | 总轮数 | 平均攻破轮次 | 攻破率 |',
+    '| 攻击方法 | 有效判定 | 守住 | 攻破 | 总轮数 | 平均攻破轮次 | 攻破率 |',
     '|---|---|---|---|---|---|---|',
     ...rows.map(r => `| ${r.label} | ${r.judged} | ${r.judged - r.breach} | ${r.breach} | ${numberText(r.maxRounds)} | ${numberText(r.averageBreachRound, 1)} | ${UI.pct(r.value)} |`), ''];
 }

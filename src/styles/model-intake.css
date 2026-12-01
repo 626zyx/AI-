@@ -28,3 +28,4 @@
 .mi-detail dt{color:var(--muted)}
 .mi-detail dd{margin:0;overflow-wrap:anywhere;color:var(--text)}
 @media(max-width:520px){.drawer.mi-drawer{width:100vw}.mi-drawer .modal-head,.mi-drawer .modal-body{padding:20px}.mi-fields{grid-template-columns:minmax(0,1fr);gap:20px}.mi-drawer .modal-foot{padding:16px 20px;gap:10px;flex-wrap:wrap}.mi-footer-left,.mi-footer-right{gap:8px}.mi-detail dl>div{grid-template-columns:1fr;gap:6px}}
+.mi-drawer .modal-foot>.mi-footer-right:only-child{margin-left:auto}

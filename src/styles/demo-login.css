@@ -1,0 +1,22 @@
+.header-user { display:inline-flex; gap:9px; align-items:center; margin-left:8px; padding-left:14px; border-left:1px solid var(--line); font-size:12px; color:var(--muted); }
+.header-user>span { max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-header .header-login { padding:6px 18px; }
+.app-header button:disabled { cursor:default; opacity:.65; }
+.login-modal { width:min(420px,calc(100vw - 32px)); }
+.demo-login-form { display:grid; gap:18px; }
+.demo-login-form input { width:100%; }
+.demo-login-error { color:var(--vd-breach); font-size:12px; min-height:18px; margin:0; }
+.onboarding-modal { width:min(840px,calc(100vw - 32px)); }
+.welcome-onboarding>p { margin:0 0 24px; color:var(--muted); line-height:1.7; }
+.onboarding-steps { --onboarding-step-gap:26px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--onboarding-step-gap); list-style:none; padding:0; margin:0 0 10px; }
+.onboarding-steps li { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; gap:8px; }
+.onboarding-steps li:not(:last-child)::after { content:'→'; position:absolute; top:20px; left:100%; width:var(--onboarding-step-gap); display:grid; place-items:center; transform:translateY(-50%); line-height:1; font-size:20px; font-weight:500; color:#6683a6; }
+.onboarding-steps b { display:grid; place-items:center; width:40px; height:40px; background:#edf3fc; color:#326bb3; border-radius:12px; margin-bottom:8px; font-size:15px; }
+.onboarding-steps strong { color:var(--text); font-size:14px; }
+.onboarding-steps span { color:var(--muted); font-size:12px; line-height:1.7; }
+.wb-placeholder-line { display:inline-block; width:70%; height:8px; border-radius:4px; background:#e9eef4; vertical-align:middle; }
+#welcome-root .wb-initial-table .grid td { padding-block:16px; }
+#welcome-root.wb-initial .wb-kind-count { background:transparent; }
+#welcome-root.wb-initial button:disabled { cursor:default; }
+@media(max-width:640px) { .onboarding-steps {--onboarding-step-gap:24px;grid-template-columns:repeat(2,minmax(0,1fr));} .onboarding-steps li:nth-child(2)::after{display:none;} }
+@media(max-width:520px) { .header-user>span{max-width:60px;} }

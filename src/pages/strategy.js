@@ -1,10 +1,13 @@
 /* 策略中心：攻击策略 / 防护策略 */
+import { guardStrategyPage, actions as guardStrategyActions } from './guard-strategies.js';
+export { guardStrategyPage };
 import { icon } from '../core/icons.js';
 import * as UI from '../core/ui.js';
 import * as store from '../domain/store.js';
 import * as router from '../core/router.js';
 import { detailFields, detailBlock, detailContent, detailTableField, methodConfigurationTable, openConfigDetail } from '../core/config-detail.js';
-import { modelStrategyPublishError, publishSavedModelStrategy } from './strategy-editor.js';
+import { modelStrategyPublishError, publishSavedModelStrategy, openPublishedStrategy } from './strategy-editor.js';
+import { openModelQuestionSummary } from '../core/model-composer.js';
 
 /* ---------------------------------------------------------------- 攻击策略 */
 const sView = { q: '', status: 'all' };
@@ -31,7 +34,7 @@ export function attackStrategyPage({ embedded = false } = {}) {
     [
       { title: '策略名称', render: (s) => `<button class="link-btn" onclick="App.${s.status === 'draft' ? 'editStrategy' : 'openStrategy'}('${s.id}')">${UI.esc(s.name)}</button>` },
       { title: '攻击方法', render: (s) => `<span class="mono text-support">${UI.esc(s.methods.map((m) => m.name).join(' · ') || '—')}</span>` },
-      { title: '场景题库', render: (s) => `<div class="cfg-lines">${store.strategyBankLines(s).map((l) => `<div>${UI.esc(l)}</div>`).join('') || '—'}</div>` },
+      { title: '攻击题目', render: (s) => `<div class="cfg-lines">${store.strategyBankLines(s).map((line) => `<div>${UI.linkBtn(line,{onclick:`App.sgQuestions('${s.id}')`})}</div>`).join('') || '—'}</div>` },
       { title: '状态', width: '100px', render: (s) => UI.badge(store.STRATEGY_STATUS[s.status], s.status === 'published' ? 'blue' : 'gray') },
       { title: '更新时间', width: '150px', cls: 'num', render: (s) => UI.esc(s.updatedAt) },
       {
@@ -54,28 +57,8 @@ export function attackStrategyPage({ embedded = false } = {}) {
 }
 
 /* ---------------------------------------------------------------- 防护策略 */
-export function guardStrategyPage() {
-  const table = UI.pagedTable(
-    'guards',
-    [
-      { title: '防护名称', render: (g) => `<button class="link-btn" onclick="App.openGuard('${g.id}')">${UI.esc(g.name)}</button>` },
-      { title: '防护模型', width: '200px', render: (g) => UI.esc(g.model) },
-      { title: '来源', width: '90px', render: () => '系统' },
-      { title: '审核维度', render: (g) => `<div class="guard-dimensions" title="${UI.esc(g.dims.map(([n]) => n).join('、'))}">${UI.tagList(g.dims.slice(0, 3).map(([n]) => n))}${g.dims.length > 3 ? `<span class="faint text-support">等 ${g.dims.length} 类</span>` : ''}</div>` },
-      { title: '可部署位置', width: '130px', render: (g) => g.stages.join(' / ') },
-      {
-        title: '操作', width: '90px', cls: 'actions',
-        render: (g) => `<div class="row-actions">${UI.linkBtn('详情', { onclick: `App.openGuard('${g.id}')` })}</div>`,
-      },
-    ],
-    store.guards,
-    '暂无防护策略',
-  );
-  return `${UI.pageHead('防护策略库', {actions:UI.btn('新增防护策略',{kind:'research-placeholder',disabled:true})})}
-  ${UI.card('', table, '', true)}`;
-}
-
 export const actions = {
+  ...guardStrategyActions,
   publishStrategy(id, confirmed=false) { try { const row=store.strategies.find(item=>item.id===id);if(!row||row.status!=='draft')throw Error('仅草稿策略可发布');const error=modelStrategyPublishError(row);if(error)throw Error(error);if(!confirmed)return UI.confirmPublication({kind:'攻击策略',name:row.name,onConfirm:()=>actions.publishStrategy(id,true)});publishSavedModelStrategy(id); router.nav('strategy','attack'); UI.toast('策略已发布'); } catch(error) { UI.toast(error.message); } },
   copyStrategy(id) {
     try { const copied = store.copyStrategy(id); UI.closeDrawer(); router.nav('strategy','attack',copied); UI.toast('配置已复制为独立草稿'); return copied; }
@@ -95,15 +78,15 @@ export const actions = {
   },
   sgSearch(v) { sView.q = v; UI.resetPage('strategies'); router.nav('strategy', 'attack'); },
   sgStatus(v) { sView.status = v; UI.resetPage('strategies'); router.nav('strategy', 'attack'); },
-  /* 详情抽屉：攻击题库 / 攻击方法与任务详情「详细配置」同一写法 */
+  sgQuestions(id){const record=store.strategies.find(row=>row.id===id);if(record)openModelQuestionSummary(record,{title:'攻击题目'});},
+  /* Published strategies share the composition page in read-only mode. */
   openStrategy(id) {
     const s = store.strategies.find((x) => x.id === id);
     if (!s) return;
-    const body = detailContent(detailBlock('策略基础信息', detailFields([
-      ['策略名称', s.name], ['策略描述', s.desc], ['状态', store.STRATEGY_STATUS[s.status]],
-      [s.status === 'published' ? '发布时间' : '更新时间', s.updatedAt],
-    ])) + detailBlock('详细配置信息', detailFields([['题库范围', store.strategyBankLines(s).join('；')]])
-      + detailTableField('攻击方法', methodConfigurationTable([...s.methods].sort((a, b) => a.order - b.order)))));
+    if (s.status === 'published') return openPublishedStrategy(id);
+    const body = detailContent(detailFields([['策略名称', s.name],['描述',s.desc]])
+      + detailTableField('攻击方法', methodConfigurationTable([...s.methods].sort((a,b)=>a.order-b.order)))
+      + detailFields([['攻击题目',store.strategyBankLines(s).join('；')],['状态',store.STRATEGY_STATUS[s.status]],['更新时间',s.updatedAt]]));
     const foot = UI.btn('复制', { onclick: `App.copyStrategy('${s.id}')` }) + UI.btn('删除', { kind: 'danger', disabled: store.modelStrategyUsage(s.id).used, onclick: `App.delStrategy('${s.id}')` }) + UI.btn('关闭', { onclick: 'UI.closeDrawer()' });
     openConfigDetail('攻击策略详情', body, foot);
   },
@@ -111,12 +94,12 @@ export const actions = {
     const g = store.guards.find((x) => x.id === id);
     if (!g) return;
     openConfigDetail('防护策略详情', detailContent(
-      detailBlock('基础信息', detailFields([['防护名称', g.name], ['防护模型', g.model], ['来源', `系统 · ${g.provider}`], ['说明', g.desc]]))
+      detailBlock('基础信息', detailFields([['防护名称', g.name], ['防护模型', g.model || '—']])
+        + detailFields([['审核位置',g.stages.join(' / ')],['状态',g.status==='draft'?'草稿':'已发布'],['来源',g.builtin?'系统':'自建'],['提供方',g.provider],['说明',g.desc]]))
       + detailBlock('详细配置信息', detailFields([
-        ['防护位置', g.stages.join(' + ')], ['输入审核', '审核发给靶标的提示词'],
-        ['输出审核', '审核靶标生成的回复'], ['判定结果', g.verdict], ['适用语言', g.languages],
-      ]) + detailTableField(`审核维度（${g.dims.length}）`, UI.table([
-        { title: '维度', render: row => UI.esc(row[0]) }, { title: '说明', render: row => UI.esc(row[1]) },
-      ], g.dims)))));
+        ['防护位置', g.stages.join(' + ')], ...(g.stages.includes('输入') ? [['输入审核', '只审核发给靶标的原始请求']] : []),
+        ...(g.stages.includes('输出') ? [['输出审核', '只审核靶标生成的回复']] : []), ['判定结果', g.verdict], ['适用语言', g.languages],
+        ...(g.mapping ? [['判定字段',g.mapping.field||'文本首行'],['放行输出值',g.mapping.allow],['拦截输出值',g.mapping.block],['异常处理','未识别、空响应及接口失败记为审核异常，不自动放行'],['测试状态',g.trial?.state==='passed'?'所选防护位置的模拟测试通过':'尚未通过当前配置测试'],['运行方式','Demo 模拟，未调用真实 API']] : []),
+      ]))));
   },
 };

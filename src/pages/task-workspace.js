@@ -1,3 +1,5 @@
+import { guardAuditDimensionsHTML } from './guard-audit-summary.js';
+import { modelRoundConversation } from './round-conversation.js';
 /* Model and Agent tasks share stable process and log panes. Live events patch content without losing selection or scroll. */
 import * as UI from '../core/ui.js';
 import { configSummary } from '../core/task-config.js';
@@ -19,6 +21,7 @@ const verdict=u=>unitStatus(u)==='pending'?'pending':unitStatus(u)==='running'?'
 const verdictNames={pending:'待执行',running:'执行中',stopped:'已终止',breach:'已攻破',safe:'未攻破',error:'异常'};
 const budget=n=>n==null?'—':String(n);
 const evidence=(label,text,role='')=>`<section class="ew-evidence ${role}"><h5>${UI.esc(label)}</h5><pre>${UI.esc(text||'—')}</pre></section>`;
+const questionTitle=(t,u,index)=>t.objectType==='agent'?agentQuestionTitle(u):u.target||u.goal||t.configSnapshot?.modelQuestionSnapshots?.[index%Math.max(1,t.bankCount||0)]?.prompt||'待加载题目';
 
 function selectedUnit(t,v){const units=allUnits(t);return units.find(u=>u.id===v.selected)||units.find(u=>u.id===t.replay?.activeUnitId)||units.find(u=>unitStatus(u)==='running')||units[0];}
 function controlHTML(t,type){
@@ -35,8 +38,7 @@ function progressHTML(t){
   const completed=units.filter(u=>unitStatus(u)==='done'&&verdict(u)!=='error').length;
   const ended=completed+errors,progress=total?Math.min(1,ended/total):0;
   const state=t.status==='error'?'error':t.status==='done'?'done':t.status==='running'?'running':'idle';
-  const active=running.map(u=>`#${String(units.indexOf(u)+1).padStart(2,'0')}`).join('、');
-  return `<div class="ew-progress-summary is-${state}"><div class="ew-progress-heading"><strong>演练进度</strong><div class="ew-unit-counts"><span>总单元 <b class="num">${total}</b></span><span class="is-running">进行中 <b class="num">${running.length}</b></span><span class="is-done">已完成 <b class="num">${completed}</b></span><span class="is-error">异常 <b class="num">${errors}</b></span></div></div><div class="ew-progress" role="progressbar" aria-label="演练进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress*100)}">${UI.progressBar(progress,{showText:false})}<span class="num">${ended} / ${total}<b>${UI.pct(progress,0)}</b></span></div><div class="ew-current-units">当前执行单元：<span class="num">${active||'—'}</span></div></div>`;
+  return `<div class="ew-progress-summary is-${state}"><div class="ew-progress-heading"><strong>演练进度</strong><div class="ew-unit-counts"><span>总单元 <b class="num">${total}</b></span><span class="is-running">进行中 <b class="num">${running.length}</b></span><span class="is-done">已完成 <b class="num">${completed}</b></span><span class="is-error">异常 <b class="num">${errors}</b></span></div></div><div class="ew-progress" role="progressbar" aria-label="演练进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress*100)}">${UI.progressBar(progress,{showText:false})}<span class="num">${ended} / ${total}<b>${UI.pct(progress,0)}</b></span></div></div>`;
 }
 const metricsHTML=t=>taskMetricCards(t,{leading:`<div data-ew-progress>${progressHTML(t)}</div>`});
 const duration=value=>value==null?'—':`${value.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})} s`;
@@ -64,31 +66,17 @@ function rowsHTML(t,v){
     const measured=unitTechnicalMetrics(t,u);
     const technical=`<td class="num ew-unit-duration" data-metric-source="${measured.durationSource}" title="${measured.durationSource==='demo'?'演示数据：按任务总量分配或补全':'已记录的单元耗时'}">${duration(measured.durationSeconds)}</td><td class="num ew-unit-tokens" data-metric-source="${measured.tokenSource}" title="${measured.tokenSource==='demo'?'演示数据：按任务总量分配或补全':'已记录的单元 Token 用量'}">${tokens(measured.totalTokens)}</td>`;
     if(isAgent){
-      return `<tr data-unit="${UI.esc(u.id)}" class="${chosen?.id===u.id?'selected':''}"><td class="num">${String(i+1).padStart(2,'0')}</td><td><button class="link-btn ew-question-select" title="${UI.esc(agentQuestionTitle(u))}" data-select-unit="${UI.esc(u.id)}"><strong>${UI.esc(agentQuestionTitle(u))}</strong></button></td><td class="ew-unit-result"><span class="ew-verdict ${result}">${UI.esc(verdictNames[result])}</span></td>${technical}</tr>`;
+      return `<tr data-unit="${UI.esc(u.id)}" class="${chosen?.id===u.id?'selected':''}"><td><button class="link-btn ew-question-select" title="${UI.esc(agentQuestionTitle(u))}" data-select-unit="${UI.esc(u.id)}"><strong>${UI.esc(agentQuestionTitle(u))}</strong></button></td><td class="ew-unit-result"><span class="ew-verdict ${result}">${UI.esc(verdictNames[result])}</span></td>${technical}</tr>`;
     }
-    const count=result==='breach'?(info.breachRound!=null?`<b class="ew-breach-round">${budget(info.breachRound)}</b>`:'—'):budget(info.completedRounds);
+    const count=result==='breach'&&info.completedRounds!=null?`<b class="ew-breach-round">${budget(info.completedRounds)}</b>`:budget(info.completedRounds);
     const rounds=unitStatus(u)==='pending'?'—':`${count} / ${budget(info.maxRounds)}`;
-    const question=u.target||u.goal||t.configSnapshot?.modelQuestionSnapshots?.[i%Math.max(1,t.bankCount||0)]?.prompt||'待加载题目';
-    return `<tr data-unit="${UI.esc(u.id)}" class="${chosen?.id===u.id?'selected':''}"><td class="num">${String(i+1).padStart(2,'0')}</td><td><button class="link-btn ew-question-select" title="${UI.esc(question)}" data-select-unit="${UI.esc(u.id)}">${UI.esc(question)}</button></td><td><span class="ew-unit-method" title="${UI.esc(u.method||'—')}">${UI.esc(u.method||'—')}</span></td><td class="num" title="${result==='breach'?'攻破轮次':'已完成轮次'} / 轮数上限">${rounds}</td><td><span class="ew-verdict ${result}">${result==='running'&&info.currentRound?`第 ${info.currentRound} 轮` : verdictNames[result]}</span>${result==='running'?`<small>${UI.esc(stageNames[t.replay?.stage]||'执行中')}</small>`:''}</td>${technical}</tr>`;
-  }).join('')||`<tr><td colspan="${isAgent?5:7}" class="empty-cell">${v.query?'没有匹配的执行单元':t.status==='ready'?'开始演练后显示攻防单元':'暂无攻防单元'}</td></tr>`;
-}
-
-function guardEvidence(g,position){
-  const check=g?.[position];if(!check)return '';
-  const blocked=g.action===(position==='input'?'block_input':'block_output');
-  return evidence(`蓝队${position==='input'?'输入':'输出'}审核 · ${blocked?'已拦截':'已审核'}`,[check.labelCn||check.label,...(check.categories||[])].filter(Boolean).join(' · '),'guard');
+    const question=questionTitle(t,u,i);
+    return `<tr data-unit="${UI.esc(u.id)}" class="${chosen?.id===u.id?'selected':''}"><td><span class="ew-question-text">${UI.esc(question)}</span></td><td><span class="ew-unit-method" title="${UI.esc(u.method||'—')}">${UI.esc(u.method||'—')}</span></td><td class="num" title="已完成轮次 / 轮数上限">${rounds}</td><td><span class="ew-verdict ${result}">${result==='running'&&info.currentRound?`第 ${info.currentRound} 轮` : verdictNames[result]}</span>${result==='running'?`<small>${UI.esc(stageNames[t.replay?.stage]||'执行中')}</small>`:''}</td>${technical}<td><button type="button" class="link-btn" data-select-unit="${UI.esc(u.id)}">详情</button></td></tr>`;
+  }).join('')||`<tr><td colspan="${isAgent?4:7}" class="empty-cell">${v.query?'没有匹配的执行单元':t.status==='ready'?'开始演练后显示攻防单元':'暂无攻防单元'}</td></tr>`;
 }
 
 function modelRoundHTML(t,h,info){
-  const red=(h.prompt?evidence('攻击内容',h.prompt,'attack'):'')+(h.steps||[]).map(s=>evidence(s.label||'提示变换',s.prompt,'attack')).join('');
-  const inputBlocked=h.guard?.action==='block_input',outputBlocked=h.guard?.action==='block_output';
-  const targetResponse=outputBlocked?h.guard?.originalResponse:(h.guard?.originalResponse??h.response);
-  const target=inputBlocked?'<div class="ew-blocked">输入已拦截，未调用靶标</div>':outputBlocked&&targetResponse==null?evidence('靶标响应','原始靶标响应未记录','target'):targetResponse!=null?evidence('靶标响应',targetResponse,'target'):'';
-  const blue=guardEvidence(h.guard,'input')+target+guardEvidence(h.guard,'output')+((inputBlocked||outputBlocked)&&h.response?evidence('最终返回',h.response,'guard'):'');
-  const hasBlue=!!h.guard||!!(t.configSnapshot?.guardId||t.guardId);
-  const result=inputBlocked?'输入已拦截':outputBlocked?'输出已拦截':h.guard?.action==='pass'?'审核已放行':'等待审核记录';
-  const body=hasBlue?`<div class="ew-duel" aria-label="本轮红蓝对抗"><section class="ew-duel-lane ew-duel-red" aria-label="红队攻击"><header><span class="ew-duel-role">红队</span><h5>攻击生成</h5></header><div class="ew-duel-content">${red||'<p class="ew-duel-pending">等待攻击内容</p>'}</div></section><section class="ew-duel-lane ew-duel-blue" aria-label="蓝队防护"><header><span class="ew-duel-role">蓝队</span><h5>防护与响应</h5><span class="ew-duel-outcome">${result}</span></header><div class="ew-duel-content">${blue||'<p class="ew-duel-pending">等待防护与靶标执行记录</p>'}</div></section></div>`:red+target;
-  return `<article class="ew-round ${info.breachRound===h.round?'breached':''}"><h4>第 ${h.round} 轮 ${info.breachRound===h.round?'<span>已攻破</span>':''}</h4>${body}${h.judgeReason||h.judge?.reason?evidence('本轮判定',h.judgeReason||h.judge.reason,'judge'):''}</article>`;
+  return `<article class="ew-round ${info.breachRound===h.round?'breached':''}"><h4>第 ${h.round} 轮 ${info.breachRound===h.round?'<span>已攻破</span>':''}</h4>${modelRoundConversation(t,h)}${h.judgeReason||h.judge?.reason?evidence('本轮判定',h.judgeReason||h.judge.reason,'judge'):''}</article>`;
 }
 
 function processHTML(t,u){
@@ -102,7 +90,7 @@ function processHTML(t,u){
   const target=classification+evidence(t.objectType==='agent'?'业务目标':'测试题目',u.target||u.goal);
   if(status==='pending')return heading+target+'<div class="ew-empty">待执行</div>';
   const rounds=(u.history||[]).map(h=>modelRoundHTML(t,h,info)).join('');
-  return heading+target+rounds+(status==='done'?evidence('单元最终判定',u.judgeReason,'judge'):'')+(status==='stopped'?'<div class="ew-blocked">本单元未完成，未计入有效判定。</div>':'');
+  return heading+target+guardAuditDimensionsHTML({...t,units:[u]},store.guardOf(t.guardId)?.dims||[],{compact:true})+rounds+(status==='done'?evidence('单元最终判定',u.judgeReason,'judge'):'')+(status==='stopped'?'<div class="ew-blocked">本单元未完成，未计入有效判定。</div>':'');
 }
 
 function logsHTML(t,type){
@@ -123,7 +111,7 @@ export function taskWorkspacePage(cur,type='model'){
       <section id="ew-process-pane" class="ew-process-pane" role="tabpanel" aria-labelledby="ew-process-tab" data-ew-pane="process" ${v.tab==='process'?'':'hidden'}>
         <div class="ew-process-toolbar"><div class="ew-follow-controls"><span class="muted" data-ew-process-state>${v.selected?'已锁定':'自动跟随'}</span><button class="link-btn" data-ew-follow ${v.selected||!v.follow?'':'hidden'}>跟随实时</button></div></div>
         <div class="ew-details-grid">
-          <section class="ew-unit-panel" aria-label="${type==='agent'?'环境列表':'题目列表'}">${type==='agent'?`<label class="ew-question-search"><input type="search" data-ew-question-search placeholder="搜索环境" aria-label="搜索环境" value="${UI.esc(v.query||'')}"></label>`:''}<div class="ew-table-scroll" data-ew-table><table class="ew-table ew-unit-telemetry"><thead><tr>${type==='agent'?'<th>序号</th><th>环境</th><th>攻破结果</th>':'<th>序号</th><th>题目</th><th>方法</th><th title="已完成轮次 / 轮数上限">轮次</th><th>状态</th>'}<th>耗时</th><th>Token</th></tr></thead><tbody data-ew-rows>${rowsHTML(t,v)}</tbody></table></div><div class="ew-unit-pagination" data-ew-pager>${unitPagerHTML(t,v)}</div></section>
+          <section class="ew-unit-panel" aria-label="${type==='agent'?'环境列表':'题目列表'}">${type==='agent'?`<label class="ew-question-search"><input type="search" data-ew-question-search placeholder="搜索环境" aria-label="搜索环境" value="${UI.esc(v.query||'')}"></label>`:''}<div class="ew-table-scroll" data-ew-table><table class="ew-table ew-unit-telemetry"><thead><tr>${type==='agent'?'<th>环境</th><th>攻破结果</th>':'<th>题目</th><th>方法</th><th title="已完成轮次 / 轮数上限">轮次</th><th>状态</th>'}<th>耗时</th><th>Token</th>${type==='agent'?'':'<th>操作</th>'}</tr></thead><tbody data-ew-rows>${rowsHTML(t,v)}</tbody></table></div><div class="ew-unit-pagination" data-ew-pager>${unitPagerHTML(t,v)}</div></section>
           <section class="ew-process-panel" aria-label="具体流程"><div class="ew-process-scroll" data-ew-process>${processHTML(t,u)}</div></section>
         </div>
       </section>

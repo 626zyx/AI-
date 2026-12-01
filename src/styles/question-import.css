@@ -11,6 +11,6 @@
 .qi-preview-heading{margin:12px 0;font-size:12px;color:var(--muted);flex-wrap:wrap}
 .qi-preview-heading strong{color:var(--text)}
 .qi-preview-table{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:6px}
-.qi-preview-table table.grid{table-layout:fixed;min-width:650px}
+.qi-preview-table table.grid{table-layout:fixed;min-width:520px}
 .qi-preview-prompt{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qi-preview-table table.grid td{font-size:12px}

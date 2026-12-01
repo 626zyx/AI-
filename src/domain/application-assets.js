@@ -111,7 +111,7 @@ function recordErrors(data) {
   if (!data.assetId) errors.push('请填写资产 ID');
   else if (data.assetId.length > 120 || /[\u0000-\u001f\u007f]/.test(data.assetId)) errors.push('资产 ID 最长 120 个字符，不能包含控制字符');
   if (!data.name) errors.push('请填写资产名称');
-  if (!data.enterpriseVersion) errors.push('请填写版本信息');
+  if (!data.enterpriseVersion) errors.push('请填写版本');
   if (!data.sourceStatus) errors.push('请填写发布状态');
   if (!data.addressType) errors.push('请选择地址类型');
   else if (!APPLICATION_ADDRESS_TYPES.some(type => type.value === data.addressType)) errors.push('地址类型需为代码仓库、容器镜像、文件包、对象存储或其他地址');
@@ -195,7 +195,7 @@ export function deleteApplicationAsset(id) {
   return copy(deleted);
 }
 export function syncApplicationAssets(connection, records) {
-  if (!clean(connection?.id) || !clean(connection?.name)) throw Error('平台连接不存在');
+  if (!clean(connection?.id)) throw Error('平台连接不存在');
   if (!Array.isArray(records)) throw Error('资产清单格式不正确');
   const store = state(), imported = [], errors = [], seen = new Set(), at = now();
   records.forEach((raw, index) => {
@@ -213,10 +213,10 @@ export function syncApplicationAssets(connection, records) {
 }
 
 const CSV_FIELDS = ['assetId', 'name', 'enterpriseVersion', 'sourceStatus', 'address', 'addressType', 'updatedAt'];
-const CSV_ALIASES = { '资产ID': 'assetId', '资产 ID': 'assetId', '资产名称': 'name', '版本信息': 'enterpriseVersion', '企业版本': 'enterpriseVersion', '发布状态': 'sourceStatus', '企业发布状态': 'sourceStatus', '资产地址': 'address', '地址类型': 'addressType', '更新时间': 'updatedAt' };
-export const APPLICATION_CSV_TEMPLATE = '\uFEFF资产 ID,资产名称,版本信息,发布状态,地址类型,资产地址,更新时间\r\n' +
-  'business-agent-1,业务智能体1镜像,1.0.0,已发布,容器镜像,registry.example.com/business/agent:1.0.0,\r\n' +
-  'business-service-2,业务应用2代码包,2.0.0,未发布,文件包,https://assets.example.com/business-service-2.zip,\r\n';
+const CSV_ALIASES = { '资产ID': 'assetId', '资产 ID': 'assetId', '资产名称': 'name', '版本': 'enterpriseVersion', '版本信息': 'enterpriseVersion', '企业版本': 'enterpriseVersion', '发布状态': 'sourceStatus', '企业发布状态': 'sourceStatus', '资产地址': 'address', '地址类型': 'addressType', '更新时间': 'updatedAt' };
+export const APPLICATION_CSV_TEMPLATE = '\uFEFF资产 ID,资产名称,版本,发布状态,地址类型,资产地址\r\n' +
+  'business-agent-1,业务智能体1镜像,1.0.0,已发布,容器镜像,registry.example.com/business/agent:1.0.0\r\n' +
+  'business-service-2,业务应用2代码包,2.0.0,未发布,文件包,https://assets.example.com/business-service-2.zip\r\n';
 function parseCsv(text) {
   const source = String(text ?? '').replace(/^\uFEFF/, '');
   if (!source.trim()) throw Error('请上传 CSV 文件');
@@ -252,7 +252,8 @@ export function previewApplicationCsv(text) {
   parsed.forEach(({ raw }) => counts.set(clean(raw.assetId), (counts.get(clean(raw.assetId)) || 0) + 1));
   return parsed.map(({ row, raw, malformed }) => {
     const existing = current.find(asset => !asset.platformConnectionId && asset.assetId === clean(raw.assetId));
-    const data = metadata({ ...raw, updatedAt: raw.updatedAt || undefined }, existing || {});
+    // Older templates may contain a date; platform update time is always generated locally.
+    const data = metadata({ ...raw, updatedAt: undefined }, existing || {});
     const errors = recordErrors(data);
     if (malformed) errors.push('本行列数与表头不一致');
     if (counts.get(data.assetId) > 1) errors.push('同一批次资产 ID 重复');
@@ -264,9 +265,7 @@ export function importApplicationCsv(text) {
   const preview = previewApplicationCsv(text), imported = [], errors = [];
   for (const item of preview) {
     if (item.errors.length) { errors.push({ row: item.row, errors: item.errors }); continue; }
-    // Preserve whether the CSV supplied a timestamp. The normalized preview can
-    // contain an inherited date, which must not suppress an automatic edit time.
-    try { imported.push(saveManualApplication({ ...item.raw, updatedAt: item.raw.updatedAt || undefined })); }
+    try { imported.push(saveManualApplication({ ...item.raw, updatedAt: undefined })); }
     catch (error) { errors.push({ row: item.row, errors: [error.message] }); }
   }
   return { imported, errors };

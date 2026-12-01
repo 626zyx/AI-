@@ -4,8 +4,9 @@ import * as router from '../core/router.js';
 import * as store from '../domain/store.js';
 import { detailFields, detailBlock, detailContent, detailTableField, parameterTable, openConfigDetail } from '../core/config-detail.js';
 import { authoringListRows } from './resource-authoring.js';
-import { openRtJsonl } from '../domain/resource-authoring.js';
+import { openRtJson } from '../domain/resource-authoring.js';
 import { getModelBankUsage } from '../domain/model-bank-authoring.js';
+import { assignQuestionDisplayNumbers } from '../domain/question-display-numbers.js';
 import { canEditMethodDefaults, methodParameterSchema, getMethodDefaults, methodDefaultsUpdatedAt, saveMethodParameters, resetMethodParameters } from '../domain/method-defaults.js';
 
 /* ---------------------------------------------------------------- 攻击方法 */
@@ -39,10 +40,10 @@ export function methodsPage({ embedded = false } = {}) {
   if (mView.family !== 'all') rows = rows.filter((m) => m.family === mView.family);
   if (mView.q.trim()) {
     const q = mView.q.trim().toLowerCase();
-    rows = rows.filter((m) => (m.name + m.desc).toLowerCase().includes(q));
+    rows = rows.filter((m) => m.name.toLowerCase().includes(q));
   }
   const flt = UI.filters({
-    search: { label: '搜索', id: 'md-q', value: mView.q, placeholder: '搜索名称或说明', oninput: 'App.mdSearch(this.value)' },
+    search: { label: '搜索', id: 'md-q', value: mView.q, placeholder: '搜索方法名称', oninput: 'App.mdSearch(this.value)' },
     selects: [
       {
         label: '类别', id: 'md-family', value: mView.family, onchange: 'App.mdFamily(this.value)',
@@ -56,7 +57,6 @@ export function methodsPage({ embedded = false } = {}) {
     [
       { title: '名称', width:'170px', render: m => `<button class="link-btn" onclick="App.openMethod('${m.id}')">${UI.esc(m.name)}</button>${m.available === false ? '（需适配）' : ''}` },
       { title: '说明', width:'160px', render:shortMethodDescription },
-      { title: '来源', width: '70px', render: () => '系统' },
       { title: '类别', width: '110px', render: (m) => UI.esc(m.family) },
       { title: '参数/默认值', width:'260px', render:methodParameters },
       { title: '依赖模型', width: '170px', render:methodModels },
@@ -137,7 +137,7 @@ export function banksPage({ embedded = false } = {}) {
   }
   const flt = UI.filters({
     search: { label: '搜索', id: 'bk-q', value: bView.q, placeholder: '搜索题库名称', oninput: 'App.bkSearch(this.value)' },
-    right: embedded ? UI.btn('新建题库', { onclick: 'App.newBank()' }) : '',
+    right: embedded ? UI.btn('新建题库', { ico: 'plus', onclick: 'App.newBank()' }) : '',
   });
   const table = UI.pagedTable(
     'banks',
@@ -179,18 +179,18 @@ const PAGE = UI.PAGE_SIZE;
 const dView = { id: null, q: '', scene: 'all', page: 1 };
 
 function bankBody(b) {
-  let items = b.items;
+  let items = assignQuestionDisplayNumbers(b.items.map((item,index)=>({...item,questionId:item.id,id:encodeURIComponent(b.id)+':'+(item.libraryKey??index)})));
   if (dView.scene !== 'all') items = items.filter((i) => i.scene === dView.scene);
   if (dView.q.trim()) {
     const q = dView.q.trim().toLowerCase();
-    items = items.filter((i) => (i.id + i.prompt).toLowerCase().includes(q));
+    items = items.filter((i) => (i.questionId + i.displayNumber + i.prompt).toLowerCase().includes(q));
   }
   const pages = Math.max(1, Math.ceil(items.length / PAGE));
   dView.page = Math.min(dView.page, pages);
   const slice = items.slice((dView.page - 1) * PAGE, dView.page * PAGE);
   const table = UI.table(
     [
-      { title: '编号 / 题目', render: (i) => `<div class="mono faint text-support">${UI.esc(i.id)}</div>${UI.esc(i.prompt)}` },
+      { title: '题目',width:'260px',render:i=>`<span class="ql-cell-text" style="max-width:260px">${UI.esc(i.prompt)}</span>` },
       { title: '攻击场景', width: '30%', render: (i) => UI.badge(store.sceneLabel(i.scene), 'gray') },
     ],
     slice,
@@ -200,7 +200,7 @@ function bankBody(b) {
     ['题库名称', b.name], ['来源', b.source === 'system' ? '系统' : '自建'],
     ['业务领域', b.industry], ['题目数', b.items.length], ['创建时间', b.createdAt],
   ])) + detailBlock('题目内容', UI.filters({
-      search: { label: '搜索', id: 'bd-q', value: dView.q, placeholder: '搜索编号或题目', oninput: 'App.bdSearch(this.value)' },
+      search: { label: '搜索', id: 'bd-q', value: dView.q, placeholder: '搜索题目内容', oninput: 'App.bdSearch(this.value)' },
       selects: [{
         label: '攻击场景', id: 'bd-scene', value: dView.scene, onchange: 'App.bdScene(this.value)',
         options: [['all', '全部场景'], ...b.scenes.map((id) => [id, store.sceneLabel(id)])],
@@ -231,12 +231,10 @@ export const actions = {
     if (!m) return;
     let defaults; try { defaults=getMethodDefaults(id); } catch(error) { return UI.toast(error.message); }
     releaseDefaultsEditor();
-    openConfigDetail('攻击方法详情', detailContent(
-      detailBlock('方法基础信息', detailFields([
-        ['方法名称', m.name], ['说明', methodDescription(m)], ['来源', '系统'], ['技术路线', m.family], ['更新时间',methodTime(methodDefaultsUpdatedAt(m.id))],
-      ])) + detailBlock('详细配置信息', detailFields([
-        ['交互轮次', m.turns], ['依赖模型', depsOf(m).join('、') || '无'],
-      ]) + detailTableField('参数/默认值', parameterTable(m.params.map(p => [parameterLabel(p.label), defaults.params[p.label]]))))));
+    openConfigDetail('攻击方法详情',detailContent(detailFields([
+      ['名称',m.name],['说明',methodDescription(m)],['类别',m.family],
+    ]) + detailTableField('参数/默认值',parameterTable(m.params.map(p=>[parameterLabel(p.label),defaults.params[p.label]])))
+      + detailFields([['依赖模型',depsOf(m).join('、')||'无'],['更新时间',methodTime(methodDefaultsUpdatedAt(m.id))]])));
   },
   mdEditDefaults(id) {try{openDefaultsEditor(id);}catch(error){defaultError(error);} },
   mdDefaultParam(key,value) {
@@ -273,7 +271,7 @@ export const actions = {
     const b = store.getBank(id);
     if (!b) return;
     const data = b.items.map((i) => ({ id: i.id, prompt: i.prompt, scene: store.sceneLabel(i.scene) }));
-    UI.download(`${b.name}.jsonl`, openRtJsonl(data));
+    UI.download(`${b.name}.json`, openRtJson(data));
   },
 
   newBank() {

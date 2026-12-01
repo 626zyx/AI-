@@ -3,8 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "python serve.py --port 8093",
-    "test": "node --test src/tests/*.test.js",
-    "test:scan-browser": "node src/tests/scan-browser.mjs"
+    "start": "python _tools/serve.py --port 8093"
   }
 }

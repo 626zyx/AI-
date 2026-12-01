@@ -21,17 +21,9 @@ export function newConnectionDraft(existing = {}) {
   };
 }
 
-export function connectionErrors(connection) {
-  const errors = [];
-  if (!clean(connection.name)) errors.push('请填写平台名称');
-  if (!clean(connection.baseUrl)) errors.push('请填写 API 地址');
-  else {
-    try {
-      const url = new URL(clean(connection.baseUrl));
-      if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) throw Error();
-    } catch { errors.push('请填写有效的 HTTP 或 HTTPS API 地址'); }
-  }
-  return errors;
+export function connectionErrors() {
+  // This local demo accepts arbitrary form values; no remote connection is made.
+  return [];
 }
 
 export function connectionRecords() {

@@ -31,8 +31,8 @@ function cancelDrawer(current = editor, { close = true } = {}) {
 function form() {
   const c = editor.form;
   return `<div class="ai-form pc-simple-form">
-    ${field('平台名称 *', input('name', c.name, 'placeholder="请输入平台名称" maxlength="100"'))}
-    ${field('API 地址 *', input('baseUrl', c.baseUrl, 'type="url" placeholder="https://assets.company.cn/api/assets"'))}
+    ${field('平台名称', input('name', c.name, 'placeholder="请输入平台名称"'))}
+    ${field('API 地址', input('baseUrl', c.baseUrl, 'type="text" placeholder="https://assets.company.cn/api/assets"'))}
     ${field('密钥', input('credential', '', `type="password" autocomplete="new-password" placeholder="${c.credentialConfigured?'已配置，留空保留':'选填'}"`))}
     <p id="pc-result" class="ai-help" role="status">${editor.testResult?UI.badge('已连通')+'（演示）':''}</p>
     <p id="pc-error" class="ai-error" role="alert">${e(editor.error)}</p>

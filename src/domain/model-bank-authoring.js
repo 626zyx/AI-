@@ -10,6 +10,15 @@ const identity=modelQuestionIdentity;
 const itemScenes=item=>scenesOf(item.scenes??item.scene??item.business_scene);
 const sceneLabel=value=>{const label=Authoring.resourceCatalog()?.sceneLabel?.(value);return label&&label!=='—'?label:value;};
 
+export function parseModelBankJson(text,options={}){
+ try{
+  const data=typeof text==='string'?JSON.parse(text.replace(/^\uFEFF/,'')):text;
+  const rows=Array.isArray(data)?data:data?.items;
+  if(!Array.isArray(rows)||!rows.length)throw Error('JSON 需要非空题目数组或 items 数组');
+  return parseModelBankJsonl(rows.map(row=>JSON.stringify(row)).join('\n'),options);
+ }catch(error){return {items:[],valid:false,report:{total:0,accepted:0,duplicates:0,invalid:1,errors:[{line:1,message:error.message}],duplicateRows:[]}};}
+}
+
 export function parseModelBankJsonl(text,{deduplicate=true}={}){
  const items=[],errors=[],duplicateRows=[],seen=new Map();let total=0;
  String(text??'').replace(/^\uFEFF/,'').split(/\r?\n/).forEach((line,index)=>{
@@ -91,6 +100,15 @@ export function importModelBankJsonl(id,text,{fileName='questions.jsonl',dedupli
  const additions=base?parsed.items.filter(item=>!baseKeys.has(identity(item))):parsed.items;
  return {bank:saveModelBankDraft({...record,...(base?{pendingItems:additions}:{items:additions})}),...parsed,existingDuplicates:parsed.items.length-additions.length};
 }
+export function importModelBankJson(id,text,{fileName='questions.json',deduplicate=true}={}){
+ if(!/\.json$/i.test(fileName))throw Error('请上传 JSON 文件');
+ const parsed=parseModelBankJson(text,{deduplicate});
+ if(!parsed.valid)throw Error(parsed.report.errors.map(error=>`第 ${error.line} 条：${error.message}`).join('；')||'存在重复题目，请先去重');
+ const record=modelRecord(id);if(!record)throw Error('题库不存在');
+ const base=record.versions.at(-1),baseKeys=new Set((base?.items||[]).map(identity));
+ const additions=base?parsed.items.filter(item=>!baseKeys.has(identity(item))):parsed.items;
+ return {bank:saveModelBankDraft({...record,...(base?{pendingItems:additions}:{items:additions})}),...parsed,existingDuplicates:parsed.items.length-additions.length};
+}
 export function publishModelBank(id,note=''){
  const record=modelRecord(id);if(!record)throw Error('题库不存在');
  if(record.readOnly)throw Error('系统题库只读');
@@ -130,4 +148,8 @@ export function exportModelBankJsonl(id,versionOrCatalogId){
   if(item.image)raw.image=item.image;
   return JSON.stringify(raw);
  }).join('\n');
+}
+export function exportModelBankJson(id,versionOrCatalogId){
+ const text=exportModelBankJsonl(id,versionOrCatalogId);
+ return JSON.stringify(text?text.split('\n').map(line=>JSON.parse(line)):[],null,2)+'\n';
 }

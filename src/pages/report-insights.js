@@ -1,7 +1,8 @@
 /* 报告的交叉分析只汇总单元证据；无样本、无判定与零攻破保持不同。 */
 import * as UI from '../core/ui.js';
-import { asrLevel } from '../domain/metrics.js';
+import { resultLevelColor } from '../core/result-level-badge.js';
 import { unitTechnicalMetrics } from '../domain/unit-technical-metrics.js';
+import { beforeNavigate } from '../core/router.js';
 
 export function riskMethodMatrix({ units = [], risks = [], methods = [], riskOf, methodOf, outcomeOf }) {
   return {
@@ -38,9 +39,9 @@ export function pagedMatrixTableHTML(head, cells, className = 'grid') {
   if(!paged)return table;
   return `<div class="auto-paged-table" data-table-total="${rows.length}" data-table-page="1">${table}<template data-table-rest><table><tbody>${rows.slice(UI.PAGE_SIZE).join('')}</tbody></table></template>${UI.pager({page:1,count:Math.ceil(rows.length/UI.PAGE_SIZE),total:rows.length},'UI.tablePage(this,{p})')}</div>`;
 }
-export function riskMethodMatrixHTML(matrix) {
+export function riskMethodMatrixHTML(matrix, metricId = 'model.asr') {
   const head=`<th scope="col">风险场景</th>${matrix.methods.map(method=>`<th scope="col">${UI.esc(method.label)}</th>`).join('')}`;
-  const rows=matrix.rows.map(row=>`<th scope="row">${UI.esc(row.label)}</th>${row.cells.map(cell=>`<td data-matrix-state="${cell.status}"><div class="rr-matrix-cell ${cell.status}${cell.value != null ? ` intensity-${asrLevel(cell.value).key}` : ''}"><strong${cell.value != null ? ' class="metric-asr"' : ''}>${matrixValue(cell)}</strong><span>${cell.judged ? `${cell.breach} / ${cell.judged}${cell.unknown ? ` · ${cell.unknown} 未判定` : ''}` : cell.total ? `${cell.total} 条未判定` : '—'}</span></div></td>`).join('')}`);
+  const rows=matrix.rows.map(row=>`<th scope="row">${UI.esc(row.label)}</th>${row.cells.map(cell=>`<td data-matrix-state="${cell.status}"><div class="rr-matrix-cell ${cell.status}"><strong${cell.value != null ? ` class="metric-asr" style="color:${resultLevelColor(metricId, cell.value)}"` : ''}>${matrixValue(cell)}</strong><span>${cell.judged ? `${cell.breach} / ${cell.judged}${cell.unknown ? ` · ${cell.unknown} 未判定` : ''}` : cell.total ? `${cell.total} 条未判定` : '—'}</span></div></td>`).join('')}`);
   return `<div class="rr-risk-matrix" data-risk-method-matrix><div class="rr-matrix-heading"><h3 class="sub-label">风险场景 × 攻击方法</h3><div class="rr-matrix-legend"><span class="safe">未攻破</span><span class="breach">存在攻破</span><span class="unknown">未知</span><span class="uncovered">未覆盖</span></div></div><p class="rr-note">每格显示攻破率及「攻破 / 有效判定」；未知表示已有执行但缺少有效判定，未覆盖表示没有该组合的执行记录。场景可重复归属，格间数量不相加。</p><div class="rr-matrix-scroll">${pagedMatrixTableHTML(head,rows)}</div></div>`;
 }
 
@@ -52,9 +53,122 @@ export function riskMethodMatrixMd(matrix) {
 }
 
 export const synthesisHTML = points => `<div class="rr-synthesis" data-report-synthesis>${points.filter(Boolean).map(point => `<p>${UI.esc(point)}</p>`).join('')}</div>`;
+
+/* A single scale and explicit denominator make comparisons readable without
+ * adding unused library methods or converting unknown evidence into zero. */
+export function rateComparisonHTML(rows, metricId = 'model.asr', label = 'ASR', { denominator = '有效判定', numerator = '攻破' } = {}) {
+  return `<div class="rr-rate-comparison" aria-label="${UI.esc(label)}比较">${[...rows].sort((a,b)=>(b.value??-1)-(a.value??-1)).map(row=>{
+    const known = Number.isFinite(row.value), color = resultLevelColor(metricId, known ? row.value : null);
+    return `<div class="rr-rate-row"><span class="rr-rate-name">${UI.esc(row.label)}</span><span class="rr-rate-track" aria-hidden="true"><i style="width:${known?Math.max(0,Math.min(100,row.value*100)):0}%;background:${color}"></i></span><strong class="num" style="color:${color}">${known?UI.pct(row.value):'未判定'}</strong><span class="rr-rate-count num">${row.breach??0} / ${row.judged??0}</span></div>`;
+  }).join('') || '<p class="rr-note">暂无可比较的执行记录</p>'}<p class="rr-note">${UI.esc(label)}：${UI.esc(numerator)} / ${UI.esc(denominator)}；横条统一使用 0%—100% 刻度。</p></div>`;
+}
+
+export function reportScopeText(task) {
+  const agent=task.objectType==='agent', units=task.units||[], judged=task.agg?.judged??task.judged??0, breach=task.agg?.breach??task.breach??0;
+  const missing=units.filter(unit=>agent?!['safe','breach'].includes(unit.verdict):typeof unit.judgeSuccess!=='boolean').length;
+  return `本次报告包含 ${units.length} 个${agent?'环境演练':'演练'}单元，${judged} 个有效判定，其中 ${breach} 个攻破、${Math.max(0,judged-breach)} 个未攻破；${missing} 个已记录单元缺少有效判定。${Math.max(0,(task.total||0)-units.length)?`另有 ${Math.max(0,task.total-units.length)} 个计划单元尚无执行记录。`:''}ASR 按有效判定计算；结果仅适用于本次配置及覆盖范围。`;
+}
+
+let scenarioPopoverId = 0;
+const scenarioDocuments = new WeakSet();
+
+/* Delegate once for paged tables. Portaling to body also avoids clipping in
+ * browsers without the native popover top layer. Only an open panel has
+ * navigation/resize listeners or a removal observer. */
+function bindScenarioPopovers(doc) {
+  if (!doc?.defaultView || scenarioDocuments.has(doc)) return;
+  scenarioDocuments.add(doc);
+  const view = doc.defaultView;
+  let active = null, closeTimer = null, restoringFocus = false;
+  const clearTimer = () => { view.clearTimeout(closeTimer); closeTimer = null; };
+  const contains = node => !!node?.nodeType && !!active && (active.trigger.contains(node) || active.panel.contains(node));
+  const close = () => {
+    clearTimer();
+    if (!active) return;
+    const { trigger, panel, observer, unbindRoute } = active;
+    active = null;
+    observer.disconnect();
+    unbindRoute();
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.removeAttribute('aria-describedby');
+    panel.remove();
+    for (const type of ['scroll', 'resize', 'hashchange', 'pagehide', 'keydown', 'pointerdown']) view.removeEventListener(type, dismiss, true);
+  };
+  const dismiss = event => {
+    if (!active || event.type === 'keydown' && event.key !== 'Escape') return;
+    if (event.type === 'pointerdown' && contains(event.target)) return;
+    if (event.type === 'scroll' && event.target?.nodeType && active.panel.contains(event.target)) return;
+    const trigger = active.trigger;
+    close();
+    if (event.type === 'keydown') {
+      restoringFocus = true;
+      if (trigger.isConnected) trigger.focus({ preventScroll: true });
+      restoringFocus = false;
+    }
+  };
+  const delayedClose = () => {
+    clearTimer();
+    closeTimer = view.setTimeout(() => {
+      if (active && !active.pinned && !contains(doc.activeElement)) close();
+    }, 120);
+  };
+  const open = trigger => {
+    clearTimer();
+    if (active?.trigger === trigger) return;
+    const source = trigger.parentElement.querySelector('template[data-scenario-popover]');
+    if (!source) return;
+    close();
+    const panel = source.content.firstElementChild.cloneNode(true);
+    doc.body.append(panel);
+    const observer = new view.MutationObserver(() => { if (!trigger.isConnected) close(); });
+    active = { trigger, panel, observer, pinned: false, unbindRoute: beforeNavigate(close) };
+    observer.observe(doc.body, { childList: true, subtree: true });
+    trigger.setAttribute('aria-expanded', 'true');
+    trigger.setAttribute('aria-describedby', panel.id);
+    panel.showPopover?.();
+    const anchor = trigger.getBoundingClientRect(), margin = 8;
+    const width = panel.offsetWidth, height = panel.offsetHeight;
+    panel.style.left = `${Math.max(margin, Math.min(anchor.left, view.innerWidth - width - margin))}px`;
+    panel.style.top = `${Math.max(margin, Math.min(anchor.bottom + height + margin <= view.innerHeight ? anchor.bottom : anchor.top - height, view.innerHeight - height - margin))}px`;
+    for (const type of ['scroll', 'resize', 'hashchange', 'pagehide', 'keydown', 'pointerdown']) view.addEventListener(type, dismiss, true);
+  };
+  const triggerOf = event => event.target.closest?.('button.rr-scenario-more');
+  doc.addEventListener('pointerover', event => {
+    const trigger = triggerOf(event);
+    if (trigger) open(trigger);
+    else if (contains(event.target)) clearTimer();
+  });
+  doc.addEventListener('pointerout', event => {
+    if (contains(event.target) && !contains(event.relatedTarget)) delayedClose();
+  });
+  doc.addEventListener('focusin', event => {
+    if (restoringFocus) return;
+    const trigger = triggerOf(event);
+    if (trigger) open(trigger);
+    else if (!contains(event.target)) close();
+  });
+  doc.addEventListener('focusout', event => {
+    if (contains(event.target) && !contains(event.relatedTarget)) close();
+  });
+  doc.addEventListener('click', event => {
+    const trigger = triggerOf(event);
+    if (!trigger) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (active?.trigger === trigger && active.pinned) close();
+    else { open(trigger); if (active) active.pinned = true; }
+  }, true);
+}
+
 export function scenarioTagsHTML(labels, { limit = Infinity } = {}) {
-  const unique = [...new Set(labels.filter(Boolean))], visible = unique.slice(0, limit), remaining = unique.slice(limit);
-  return `<div class="rr-scenario-tags" aria-label="风险场景">${visible.map(label => `<span>${UI.esc(label)}</span>`).join('、') || '<span class="muted">场景未标注</span>'}${remaining.length ? `<span class="rr-scenario-more" title="${UI.esc(remaining.join('、'))}" aria-label="其余 ${remaining.length} 项：${UI.esc(remaining.join('、'))}">+${remaining.length}</span>` : ''}</div>`;
+  const unique = [...new Set((labels || []).filter(Boolean))], visible = unique.slice(0, limit), remaining = unique.slice(limit);
+  let overflow = '';
+  if (remaining.length) {
+    bindScenarioPopovers(typeof document === 'undefined' ? null : document);
+    const id = `rr-scenario-popover-${++scenarioPopoverId}`;
+    overflow = `<span class="rr-scenario-overflow"><button type="button" class="rr-scenario-more" aria-expanded="false" aria-controls="${id}" aria-label="查看全部 ${unique.length} 个风险场景">+${remaining.length}</button><template data-scenario-popover><div id="${id}" class="rr-scenario-popover" role="tooltip" popover="manual" tabindex="0"><strong>全部风险场景</strong><div class="rr-scenario-popover-labels">${unique.map(label => `<span>${UI.esc(label)}</span>`).join('')}</div></div></template></span>`;
+  }
+  return `<div class="rr-scenario-tags" aria-label="风险场景">${visible.map(label => `<span>${UI.esc(label)}</span>`).join('、') || '<span class="muted">场景未标注</span>'}${overflow}</div>`;
 }
 
 export function reportUnitTelemetry(task, unit) {

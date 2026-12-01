@@ -24,3 +24,8 @@
 .aps-result-list .failed span,.aps-refresh-error{color:var(--vd-breach)}
 .aps-refresh-error{font-size:var(--t-support);line-height:1.7;margin:10px 0 0}
 @media(max-width:520px){.aps-picker .modal-body{padding:16px}.aps-filters{gap:10px}.aps-filters select{min-width:110px}.aps-picker table.grid th:last-child{width:100px}.aps-picker .modal-foot{gap:8px;padding:14px 16px}.aps-selected{font-size:var(--t-support)}}
+
+.aps-filters{align-items:center;flex-wrap:nowrap;overflow-x:auto}
+.aps-filters>label{display:flex;align-items:center;gap:8px;flex:none}
+.aps-filters>label>span{white-space:nowrap;flex:none}
+.aps-filters>.aps-search{flex:0 1 310px;min-width:200px}.aps-search input{min-width:0;flex:1}

@@ -18,3 +18,7 @@
 .sv-step-details>summary { cursor:pointer; color:var(--muted); font-size:12px; padding:0 0 12px; }
 .sv-step-details:not([open])>summary { padding-bottom:0; }
 .sv-step-details .sv-phases ol { gap:10px; }
+.sv-progress-heading{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);margin-bottom:8px}
+.sv-progress{height:6px;border-radius:4px;background:var(--subtle);overflow:hidden;margin-bottom:22px}
+.sv-progress>span{display:block;height:100%;background:var(--primary);transition:width .2s ease}
+@media(prefers-reduced-motion:reduce){.sv-progress>span{transition:none}}

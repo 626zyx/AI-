@@ -1,0 +1,16 @@
+/* Keep labels beside controls, with complete pairs wrapping together. */
+.ae-list-toolbar>.filters{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;min-width:0}
+.ae-list-toolbar .filter:not(.search),.ae-list-toolbar .tf-filter{display:flex;flex-direction:row;align-items:center;gap:8px;flex:0 1 auto;min-width:155px;max-width:235px}
+.ae-list-toolbar .filter.search{display:flex;flex-direction:row;align-items:center;gap:8px;flex:1 1 250px;min-width:220px;max-width:350px}
+.ae-list-toolbar .filter>span,.ae-list-toolbar .tf-filter>span{font-size:12px;white-space:nowrap;flex:none}
+.ae-list-toolbar .filter>input,.ae-list-toolbar .filter>select,.ae-list-toolbar .tf-filter>.tf-trigger{flex:1 1 auto;width:auto;min-width:100px;max-width:100%;box-sizing:border-box}
+.ae-list-toolbar .filter.search input{width:100%;min-width:0}
+.ae-list-toolbar .filters-right{margin-left:auto;align-self:center;flex-wrap:wrap;gap:8px}
+.ae-create-split{display:inline-flex;align-items:center;gap:0}
+.ae-create-split>.btn:first-child{border-radius:5px 0 0 5px}
+.ae-create-split>.btn:first-child::after{content:none;display:none}
+.ae-create-split>.ae-create-options{border-radius:0 5px 5px 0;min-width:32px;width:32px;padding:0;border-left:1px solid #ffffff66;font-size:17px}
+.ae-create-split>.ae-create-options::after{margin:0}
+.ae-list-toolbar .tf-popover input[type=checkbox]{width:14px;min-width:14px;max-width:14px;flex:0 0 14px;padding:0}
+.ae-list-toolbar .tf-untagged>span{white-space:nowrap}
+@media(max-width:1100px){.ae-list-toolbar .filters-right{flex-basis:100%;justify-content:flex-end;margin-left:0}}

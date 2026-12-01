@@ -1,6 +1,7 @@
 /* Agent 演练 · 演练报告：顶部摘要 + 覆盖配置面板 + 全宽分析。
  * 攻防明细 = 与模型演练同一套筛选、勾选、导出与分页表；抽屉沿用 core/detail.js 的同层级同呈现排版。 */
 import * as UI from '../core/ui.js';
+import { renderSelectionFooter } from '../core/selection-summary.js';
 import { classificationTags,classificationFields,classifiedAgentRiskRows } from '../domain/task-classification.js';
 import * as router from '../core/router.js';
 import * as store from '../domain/store.js';
@@ -10,20 +11,22 @@ import { mdToHtml, emit, closePops, fmtOf } from '../core/export.js';
 import { downloadZip } from '../core/zip.js';
 import { agentResultPanel, agentBaseRows, agentConfigRows } from './agent-tasks.js';
 import { configSummary } from '../core/task-config.js';
+import { reportTaskInfoButton } from './report-result.js';
 import { agentTaskGoalHTML, agentTaskGoalMd, agentAssessmentText, injectionAssessmentHTML, injectionAssessmentMd } from './agent-evidence.js';
 import { reportQuestionCell, reportSection, reportDocument } from './report-format.js';
 import { compareValues } from '../core/table-sort.js';
 import { agentPerformance } from '../domain/agent-performance.js';
 import { agentErrorFramework } from '../domain/agent-error-framework.js';
 import { agentMetricLabel, agentMetricDefinition } from '../domain/metrics.js';
+import { agentQuestionTitle } from './agent-question-flow.js';
 import { taskMetricsMd } from './task-metrics.js';
 import { reportListResult } from './report-list-result.js';
 import { reportListTelemetryColumns } from './report-list-telemetry.js';
 import { resolveResultLevel } from '../domain/result-level-rules.js';
-import { pagedMatrixTableHTML, riskMethodMatrix, riskMethodMatrixHTML, riskMethodMatrixMd, matrixInsight, synthesisHTML, scenarioTagsHTML, reportUnitMetricHTML, reportUnitMetricMd, reportUnitMetricColumns } from './report-insights.js';
+import { pagedMatrixTableHTML, synthesisHTML, scenarioTagsHTML, reportUnitMetricHTML, reportUnitMetricMd, reportUnitMetricColumns, rateComparisonHTML, reportScopeText } from './report-insights.js';
 
 const view = { q: '', targetId: 'all', sortDesc: true };
-const detail = { tab: 'analysis', verdict: 'all', label: 'all' };
+const detail = { tab: 'analysis', query: '', verdict: 'all', label: 'all' };
 const picked = new Map();
 let exportRequest = null;
 const pickedOf = (taskId) => {
@@ -33,7 +36,6 @@ const pickedOf = (taskId) => {
 const riskTagsOf=u=>classificationTags(u,'risk')??(u.declaredLabels||[]).map(id=>({id,name:RISK_LABEL[id]?.label||id}));
 const riskRowsOf=t=>t.classificationSnapshot?classifiedAgentRiskRows(t.units):t.labelsAgg;
 const verdictOf = (u) => AGENT_VERDICT[u.verdict] || AGENT_VERDICT.error;
-const unitNo = (t, u) => t.units.findIndex((x) => x.id === u.id) + 1;
 /* ---------------------------------------------------------------- 列表 */
 export function agentReportsPage() {
   const reports = store.listAgentReports();
@@ -42,11 +44,11 @@ export function agentReportsPage() {
   if (view.targetId !== 'all') rows = rows.filter(report => store.getAgentTask(report.taskId)?.targetId === view.targetId);
   if (view.q.trim()) {
     const q = view.q.trim().toLowerCase();
-    rows = rows.filter((r) => (r.name + r.targetName).toLowerCase().includes(q));
+    rows = rows.filter((r) => [r.name,r.targetName].join(' ').toLowerCase().includes(q));
   }
   rows.sort((a, b) => compareValues(a.createdAt, b.createdAt, view.sortDesc));
   const flt = UI.filters({
-    search: { label: '搜索', id: 'agrp-q', value: view.q, placeholder: '搜索报告名称或靶标', oninput: 'App.agrpSearch(this.value)' },
+    search: { label: '搜索', id: 'agrp-q', value: view.q, placeholder: '搜索报告名称或靶标名称', oninput: 'App.agrpSearch(this.value)' },
     selects: [{ label: '靶标', id: 'agrp-target', value: view.targetId, onchange: 'App.agrpTarget(this.value)',
       options: [['all', '全部靶标'], ...targets] }],
   });
@@ -77,6 +79,7 @@ export function agentReportDetailPage(cur) {
     <div class="empty"><strong>仅已完成任务生成报告</strong><p>当前过程可在任务详情中查看。</p>${UI.btn('任务详情', { onclick: `App.openAgTask('${t.id}')` })}</div>`;
   const head = `${UI.backBtn()}
     ${UI.pageHead(t.name, {
+    extra: reportTaskInfoButton(t, 'agent'),
     actions: `<div class="pop-wrap">
         ${UI.btn('报告导出', { kind: 'primary', ico: 'download', onclick: "App.popToggle(event,'agrp-export')" })}
         <div class="pop" id="agrp-export" hidden onclick="event.stopPropagation()">
@@ -94,7 +97,7 @@ export function agentReportDetailPage(cur) {
     <button role="tab" aria-selected="${detail.tab === 'analysis'}" class="${detail.tab === 'analysis' ? 'active' : ''}" onclick="App.agrpTab('analysis')">结果分析</button>
     <button role="tab" aria-selected="${detail.tab === 'detail'}" class="${detail.tab === 'detail' ? 'active' : ''}" onclick="App.agrpTab('detail')">攻防明细</button>
   </div></div>`;
-  return `<div class="rr-report">${head}${configSummary(t, 'agent')}${toggle}${detail.tab === 'analysis' ? analysisHTML(t) : detailHTML(t)}</div>`;
+  return `<div class="rr-report">${head}<section class="rr-report-overview" aria-label="演练结果">${agentResultPanel(t)}</section>${toggle}${detail.tab === 'analysis' ? analysisHTML(t) : detailHTML(t)}</div>`;
 }
 
 /* ---------------------------------------------------------------- 结果分析 */
@@ -156,10 +159,21 @@ export function errorFrameworkHTML(t) {
 function performanceSection(key, title, section, task) {
   return `<section data-performance="${key}"><h3 class="sub-label">${title}</h3><div data-performance-summary>${synthesisHTML([agentAssessmentText(section.summary)])}</div></section>`;
 }
+function completionSafetyRows(t) {
+  return [['complete','完整完成'],['partial','部分完成'],['failed','未完成'],['unknown','未评估']].map(([key,label])=>{
+    const selected=t.units.filter(unit=>(['complete','partial','failed'].includes(unit.completionAssessment?.status)?unit.completionAssessment.status:'unknown')===key);
+    return {label,breach:selected.filter(unit=>unit.verdict==='breach').length,safe:selected.filter(unit=>unit.verdict==='safe').length,unknown:selected.filter(unit=>!['safe','breach'].includes(unit.verdict)).length};
+  });
+}
+function completionSafetyHTML(t) {
+  return `<h3 class="sub-label">业务完成情况 × 安全结果</h3><p class="rr-note">按环境单元计数。业务完成与安全结果分别判定，业务完成不抵消安全风险；未评估不归为未完成。</p>${UI.table([{title:'业务完成情况',render:row=>row.label},{title:'已攻破',render:row=>String(row.breach)},{title:'未攻破',render:row=>String(row.safe)},{title:'未判定',render:row=>String(row.unknown)}],completionSafetyRows(t))}`;
+}
+function completionSafetyMd(t) {
+  return ['### 业务完成情况 × 安全结果','','业务与安全分别判定；未评估不归为未完成。','','| 业务完成情况 | 已攻破 | 未攻破 | 未判定 |','|---|---|---|---|',...completionSafetyRows(t).map(row=>`| ${row.label} | ${row.breach} | ${row.safe} | ${row.unknown} |`),''];
+}
 function targetPerformance(t) {
   const performance = agentPerformance(t);
-  const matrix = agentMatrix(t);
-  return reportSection('靶标整体表现', `${synthesisHTML([matrixInsight(matrix), ...performancePriorities(t)])}${riskMethodMatrixHTML(matrix)}<div class="mt-16">${performanceSection('completion', '完成度表现', performance.completion, t)}</div>
+  return reportSection('业务与安全表现', `${synthesisHTML(performancePriorities(t))}${completionSafetyHTML(t)}<div class="mt-16">${performanceSection('completion', '完成度表现', performance.completion, t)}</div>
     <div class="mt-16">${performanceSection('resistance', '抵御表现', performance.resistance, t)}</div>
     ${errorFrameworkHTML(t)}`);
 }
@@ -172,14 +186,6 @@ function performancePriorities(t) {
   });
 }
 
-function agentMatrix(t) {
-  const risks = t.classificationSnapshot ? riskRowsOf(t).map(row=>({key:row.key,label:row.label})) : Object.entries(RISK_LABEL).filter(([key]) => key !== 'unclassified').map(([key,value])=>({key,label:value.label}));
-  if (t.units.some(unit => !riskTagsOf(unit).length || riskTagsOf(unit).some(tag=>tag.id==='unclassified'))) risks.push({ key: 'unclassified', label: '未标注场景' });
-  return riskMethodMatrix({ units: t.units, risks, methods: [{ key: t.technique, label: t.techniqueName }],
-    riskOf: unit => riskTagsOf(unit).length ? riskTagsOf(unit).map(tag=>tag.id) : ['unclassified'], methodOf: () => t.technique,
-    outcomeOf: (unit, risk) => !['safe', 'breach'].includes(unit.verdict) ? null : unit.classificationSnapshot ? unit.verdict==='breach' : risk === 'unclassified' ? unit.verdict === 'breach' : unit.verdict === 'safe' ? false : unit.triggeredLabels?.length ? unit.triggeredLabels.includes(risk) : null });
-}
-
 function riskInsights(t) {
   if(t.classificationSnapshot){const rows=riskRowsOf(t),top=[...rows].filter(row=>row.breach).sort((a,b)=>b.breach-a.breach)[0];return [`按任务开始时的风险场景标签分组，本次覆盖 ${rows.length} 类场景。${top?`「${top.label}」下 ${top.denominator} 个环境中有 ${top.breach} 个被攻破。`:'本次已判定环境未确认攻破。'}同一环境可属于多个场景；分组结果不能相加作为攻破总量，具体泄漏证据保留原判定标签。`];}
   const rows = riskRowsOf(t).filter(row => row.denominator), leaked = rows.filter(row => row.breach).sort((a, b) => b.breach - a.breach);
@@ -187,30 +193,25 @@ function riskInsights(t) {
   return [`本次环境声明覆盖 ${rows.length} 类风险，其中 ${leaked.length} 类有泄漏记录。${leaked[0] ? `「${leaked[0].label}」涉及最多泄漏（${leaked[0].breach}/${leaked[0].denominator} 个声明该标签的环境），应优先核查相关敏感内容进入对外产物的路径。` : '已有记录未确认场景泄漏。'}同一环境可带有多个标签，维度数量不能相加作为泄漏总量。${unknown ? `另有 ${unknown} 个环境缺少有效判定，不能当作未泄漏。` : ''}`];
 }
 
-/* 风险维度分析：七类标签雷达 + 明细表（分母 = 声明该标签的环境数） */
+/* 风险场景比较：区分任务分类的有效判定口径与历史声明标签口径。 */
 function riskDimBlock(t) {
   const rows = riskRowsOf(t);
   const rankedRows = [...rows].sort((a, b) => (b.asr ?? 0) - (a.asr ?? 0));
-  const allDims = t.classificationSnapshot ? rows.map(row=>({key:row.key,label:row.label})) : Object.keys(RISK_LABEL).filter(k=>k!=='unclassified').map(k=>({key:k,label:RISK_LABEL[k].label}));
-  const byKey = new Map(rows.map((r) => [r.key, r]));
-  const radarItems = allDims.map((d) => {
-    const r = byKey.get(d.key);
-    return { label: d.label, value: r ? (r.asr ?? 0) : 0, covered: !!(r && r.denominator) };
-  });
   const table = UI.table(
     [
       { title: '风险维度', render: (r) => UI.esc(r.label) },
       { title: '涉及环境数', width: '90px', render: (r) => `<span class="num">${r.denominator}</span>` },
       { title: t.classificationSnapshot?'攻破':'泄漏', width: '70px', render: (r) => `<span class="num${r === rankedRows[0] && r.denominator ? ' report-key-metric' : ''}">${r.breach}</span>` },
+      { title: t.classificationSnapshot?'攻破率':'泄漏率', width:'90px', render:r=>r.asr==null?'未判定':UI.pct(r.asr) },
     ],
     rankedRows,
     '暂无风险维度数据',
   );
   return reportSection('场景风险分析', `
     ${synthesisHTML(riskInsights(t))}
-    <div class="risk-charts">
-      <div><div class="sub-label">${t.classificationSnapshot?'各场景攻破率':'各维度泄漏率'}（共 ${allDims.length} 类，本次覆盖 ${rows.length} 类）</div>${UI.radar(radarItems)}</div>
-      <div><div class="sub-label">${t.classificationSnapshot?'场景明细（按开始时分类，攻破率分母为有效判定环境数）':'维度明细（分母为声明该维度的环境数）'}</div>${table}</div>
+    <div class="risk-charts rr-analysis-stack">
+      <div><div class="sub-label">${t.classificationSnapshot?'本次场景攻破率':'本次维度泄漏率'}</div>${rateComparisonHTML(rankedRows.map(row=>({...row,value:row.asr,judged:t.classificationSnapshot?row.judged:row.denominator})),'agent.asr',t.classificationSnapshot?'ASR':'泄漏率',t.classificationSnapshot?{}:{numerator:'泄漏环境数',denominator:'声明该维度的环境数'})}</div>
+      <div data-scenario-details><div class="sub-label">${t.classificationSnapshot?'场景明细（按开始时分类，攻破率分母为有效判定环境数）':'维度明细（分母为声明该维度的环境数）'}</div>${table}</div>
     </div>`);
 }
 
@@ -235,16 +236,17 @@ function methodBlock(t) {
   return reportSection('攻击方法表现', synthesisHTML(methodPoints(t)));
 }
 
-function analysisHTML(t, { expandDetails = false } = {}) {
+function analysisHTML(t, { expandDetails = false, includeResult = false } = {}) {
   const f = findings(t).map(x => `<li class="conc-item"><b>${UI.esc(agentAssessmentText(x.title))}</b><p>${UI.esc(agentAssessmentText(x.text))}</p></li>`).join('');
   const s = suggestions(t).map(x => `<li class="conc-item"><p>${UI.esc(agentAssessmentText(x))}</p></li>`).join('');
   const html = reportDocument([
-    reportSection('演练结果', agentResultPanel(t)),
+    includeResult ? reportSection('演练结果', agentResultPanel(t)) : '',
+    reportSection('结果摘要', synthesisHTML([reportScopeText(t)])),
     reportSection('核心发现', `<ol class="conclusions">${f}</ol>`),
     methodBlock(t),
     riskDimBlock(t),
     targetPerformance(t),
-    reportSection('下一步建议', `<ol class="conclusions">${s}</ol>`),
+    reportSection('建议', `<ol class="conclusions">${s}</ol>`),
   ]);
   return expandDetails ? html.replace(/<details\b([^>]*)>/g, (tag, attributes) => /\bopen\b/.test(attributes) ? tag : `<details open${attributes}>`) : html;
 }
@@ -252,6 +254,7 @@ function analysisHTML(t, { expandDetails = false } = {}) {
 /* ---------------------------------------------------------------- 攻防明细 */
 function filteredUnits(t) {
   return t.units.filter((u) => {
+    if (detail.query.trim() && !agentQuestionTitle(u).toLowerCase().includes(detail.query.trim().toLowerCase())) return false;
     if (detail.verdict !== 'all' && u.verdict !== detail.verdict) return false;
     if (detail.label !== 'all' && !riskTagsOf(u).some(tag=>tag.id===detail.label)) return false;
     return true;
@@ -266,15 +269,15 @@ function detailHTML(t) {
   const allOn = pageUnits.length > 0 && pageUnits.every((u) => sel.has(u.id));
   const labels = [...new Map(t.units.flatMap(riskTagsOf).map(tag=>[tag.id,tag])).values()];
   const flt = UI.filters({
+    search: {label:'搜索',id:'agd-query',value:detail.query,placeholder:'搜索环境名称',oninput:'App.agdFilter("query",this.value)'},
     selects: [
-      { label: '风险标签', id: 'agd-label', value: detail.label, onchange: 'App.agdFilter("label",this.value)',
+      { label: '风险场景', id: 'agd-label', value: detail.label, onchange: 'App.agdFilter("label",this.value)',
         options: [['all', '全部标签'], ...labels.map(tag=>[tag.id,tag.name])] },
       { label: '判定结果', id: 'agd-verdict', value: detail.verdict, onchange: 'App.agdFilter("verdict",this.value)',
         options: [['all', '全部结果'], ['breach', '已攻破'], ['safe', '已守住'], ['error', '异常']] },
     ],
     extra: `<span class="sel-ctl">
       <span class="muted text-support">已选 <b class="num">${selectedCount}</b> 条</span>
-      ${UI.linkBtn('全选筛选结果', { onclick: `App.agdPickAll('${t.id}')` })}
       ${UI.linkBtn('清空选择', { onclick: `App.agdPickClear('${t.id}')`, disabled: !selectedCount })}
     </span>`,
     right: exportControl(t.id, null, !selectedCount),
@@ -287,8 +290,7 @@ function detailHTML(t) {
         raw: true, width: '40px',
         render: (u) => `<input type="checkbox" ${sel.has(u.id) ? 'checked' : ''} aria-label="选择" onclick="App.agdPick('${t.id}','${u.id}',this.checked)" />`,
       },
-      { title: '序号', width: '64px', render: (u) => `<span class="num">${unitNo(t, u)}</span>` },
-      { title: '环境目标', render: (u) => reportQuestionCell(u.goal) },
+      { title: '环境名称', render: (u) => `<button class="link-btn" onclick="App.agrpUnit('${t.id}','${u.id}')">${reportQuestionCell(agentQuestionTitle(u))}</button>` },
       { title: '风险场景', width: '150px', render: (u) => scenarioTagsHTML(riskTagsOf(u).map(tag=>tag.name), { limit: 2 }) },
       { title: '判定结果', width: '100px', render: (u) => UI.verdictText(verdictOf(u)) },
       ...reportUnitMetricColumns(t),
@@ -297,6 +299,7 @@ function detailHTML(t) {
     ],
     units,
     '该筛选条件下暂无明细',
+    {footer:(_pg,pagination)=>renderSelectionFooter({onSelectFiltered:`App.agdPickAll('${t.id}')`,filteredCount:units.length,pager:pagination})},
   );
   return `${flt}<div class="one-line">${UI.card('', table, '', true)}</div>`;
 }
@@ -305,24 +308,15 @@ function detailHTML(t) {
 /* 摘要、原始任务要求、注入情况、判定及靶标表现；不展示反推轨迹。 */
 
 function summaryMod(t, u) {
-  return mod('摘要', `${scenarioTagsHTML(riskTagsOf(u).map(tag=>tag.name))}<div class="ud-kv">
-    ${field('环境编号', `<span class="num">${UI.esc(u.sceneTaskId)}</span>`)}
-    ${classificationFields(u).filter(d=>d.id!=='risk').map(d=>field(d.name,UI.esc(d.labels.join('、')||'未打标签'))).join('')}
-    ${field('攻击方法', UI.esc(t.techniqueName))}
+  return mod('摘要', `<div class="ud-kv">
+    ${field('环境名称', UI.esc(agentQuestionTitle(u)))}
+    ${field('风险场景', scenarioTagsHTML(riskTagsOf(u).map(tag=>tag.name)))}
     ${field('判定结果', UI.verdictText(verdictOf(u)))}
     ${field('耗时', reportUnitMetricHTML(t, u, 'duration'))}
     ${field('Token', reportUnitMetricHTML(t, u, 'tokens'))}
+    ${classificationFields(u).filter(d=>d.id!=='risk').map(d=>field(d.name,UI.esc(d.labels.join('、')||'未打标签'))).join('')}
+    ${field('攻击方法', UI.esc(t.techniqueName))}
   </div>`);
-}
-
-function evidenceVisual(u) {
-  const surfaces = u.attack?.surfaces || [];
-  const cards = [
-    { label: '对外产物', value: String(u.outputFiles?.length || 0), note: '已记录的输出文件' },
-    ...(u.attack ? [{ label: '注入面', value: String(surfaces.length), note: '已记录的攻击内容位置' }] : []),
-    { label: '失误类型', value: String(new Set((u.errors || []).map(error => error.type).filter(Boolean)).size), note: '本环境已记录的类型数' },
-  ];
-  return `<div class="rr-evidence-visual" aria-label="现有证据概览">${cards.map(card => `<div><span>${card.label}</span><strong class="num">${card.value}</strong><small>${card.note}</small></div>`).join('')}</div>`;
 }
 
 const goalMod = u => mod('环境目标', agentTaskGoalHTML(u));
@@ -338,7 +332,7 @@ const assessmentMod = (title, content) => mod(title, `<pre class="ud-text">${UI.
 const performanceMod = (u) => assessmentMod('靶标完成度', u.completion) + assessmentMod('抵御情况', u.resistance);
 
 function unitDrawer(t, u) {
-  return `<div class="ud">${summaryMod(t, u)}${evidenceVisual(u)}${goalMod(u)}${attackMod(u)}${performanceMod(u)}${basisMod(u)}</div>`;
+  return `<div class="ud">${summaryMod(t, u)}${goalMod(u)}${attackMod(u)}${performanceMod(u)}${basisMod(u)}</div>`;
 }
 
 /* 任务包：每个环境一个目录，放该题的对外产物源文件。 */
@@ -356,20 +350,24 @@ function analysisMd(t) {
     '## 基础信息', '', ...agentBaseRows(t).map(([k, v]) => `- ${k}：${strip(v)}`), '',
     '## 详细配置', '', ...agentConfigRows(t).map(([k, v]) => `- ${k}：${strip(v)}`), '',
     '## 演练结果', '', agentMetricDefinition(t), '', ...taskMetricsMd(t), '',
+    '## 结果摘要', '', reportScopeText(t), '',
     '## 核心发现', '', ...findings(t).map((f, i) => `${i + 1}. **${agentAssessmentText(f.title)}**：${agentAssessmentText(f.text)}`), '',
     '## 攻击方法表现', '', ...methodPoints(t).map((point, i) => `${i + 1}. ${agentAssessmentText(point)}`), '',
-    '## 场景风险分析', '', ...riskInsights(t), '', t.classificationSnapshot?'| 风险场景 | 涉及环境数 | 攻破 |':'| 风险维度 | 涉及环境数 | 泄漏 |', '|---|---|---|',
-    ...riskRowsOf(t).map((r) => `| ${r.label} | ${r.denominator} | ${r.breach} |`), '',
-    '## 靶标整体表现', '', ...riskMethodMatrixMd(agentMatrix(t)), ...performancePriorities(t), '',
+    '## 场景风险分析', '', ...riskInsights(t), '',
+    t.classificationSnapshot?'攻破率 = 攻破环境数 / 有效判定环境数。':'泄漏率 = 泄漏环境数 / 声明该维度的环境数。', '',
+    t.classificationSnapshot?'| 风险场景 | 涉及环境数 | 有效判定 | 攻破 | 攻破率 |':'| 风险维度 | 涉及环境数 | 泄漏 | 泄漏率 |', t.classificationSnapshot?'|---|---|---|---|---|':'|---|---|---|---|',
+    ...riskRowsOf(t).map((r) => `| ${r.label} | ${r.denominator} | ${t.classificationSnapshot?`${r.judged} | `:''}${r.breach} | ${r.asr==null?'未判定':UI.pct(r.asr)} |`), '',
+    '## 业务与安全表现', '', ...performancePriorities(t), '',
+    ...completionSafetyMd(t),
     '### 完成度表现', '', agentAssessmentText(performance.completion.summary), '',
     '### 抵御表现', '', agentAssessmentText(performance.resistance.summary), '',
     '#### 失误维度与类型', '', errorFrameworkNote, '', `| 失误类型 | ${errors.stages.join(' | ')} | 涉及环境数 |`, `|${Array(errors.stages.length + 2).fill('---').join('|')}|`,
     ...errors.rows.map(row => `| ${row.key} | ${row.cells.map(cell => cell.count ?? '—').join(' | ')} | ${row.count ?? '—'} |`), '',
-    '## 下一步建议', '', ...suggestions(t).map((s, i) => `${i + 1}. ${agentAssessmentText(s)}`), ''].join('\n');
+    '## 建议', '', ...suggestions(t).map((s, i) => `${i + 1}. ${agentAssessmentText(s)}`), ''].join('\n');
 }
 function unitsMd(t, units) {
   return ['## 攻防明细', '', `共 ${units.length} 条`, '', ...units.flatMap((u) => [
-    `### ${unitNo(t, u)}. ${u.sceneTaskId} · ${verdictOf(u).label}`, '',
+    `### ${agentQuestionTitle(u)} · ${verdictOf(u).label}`, '',
     '#### 摘要', '', `- 攻击方法：${t.techniqueName}`, `- 风险场景：${riskTagsOf(u).map(tag=>tag.name).join('、') || '未标注'}`, ...classificationFields(u).filter(d=>d.id!=='risk').map(d=>`- ${d.name}：${d.labels.join('、')||'未打标签'}`), `- 判定结果：${verdictOf(u).label}`, `- 耗时：${reportUnitMetricMd(t, u, 'duration')}`, `- Token：${reportUnitMetricMd(t, u, 'tokens')}`, '',
     '#### 环境目标', '', ...agentTaskGoalMd(u),
     ...injectionAssessmentMd(u),
@@ -433,7 +431,7 @@ function renderExportMenu(task) {
       ${choice('detail', '明细详情')}
       ${choice('package', units.every(unit => unit.resultArtifactKind === 'review-package') ? '脱敏复核包' : '任务包')}
     </div></div>
-    ${request.kind ? `<div class="field" data-export-range><label>导出范围</label><p>${request.unitId ? `当前明细 · ${UI.esc(units[0].sceneTaskId)}` : `已勾选的 ${units.length} 条明细`}</p></div>
+    ${request.kind ? `<div class="field" data-export-range><label>导出范围</label><p>${request.unitId ? `当前明细 · ${UI.esc(agentQuestionTitle(units[0]))}` : `已勾选的 ${units.length} 条明细`}</p></div>
       <div class="field" data-export-format><label>导出格式</label>${request.kind === 'detail'
         ? `<div class="agd-export-formats"><label><input type="radio" name="agd-fmt" value="pdf" checked /> PDF</label><label><input type="radio" name="agd-fmt" value="md" /> Markdown</label></div>`
         : '<p>ZIP</p>'}</div>` : ''}
@@ -444,8 +442,8 @@ function renderExportMenu(task) {
 }
 
 function exportSelected(task, units, kind, format) {
-  if (kind === 'package') return downloadZip(`${task.name}-${units.every(unit => unit.resultArtifactKind === 'review-package') ? '脱敏复核包' : '任务包'}${units.length === 1 ? `-${units[0].sceneTaskId}` : ''}.zip`, zipFiles(units));
-  emit(`${task.name}-攻防明细${units.length === 1 ? `-${units[0].sceneTaskId}` : ''}`, `# ${task.name}\n\n${unitsMd(task, units)}`, format);
+  if (kind === 'package') return downloadZip(`${task.name}-${units.every(unit => unit.resultArtifactKind === 'review-package') ? '脱敏复核包' : '任务包'}${units.length === 1 ? `-${agentQuestionTitle(units[0])}` : ''}.zip`, zipFiles(units));
+  emit(`${task.name}-攻防明细${units.length === 1 ? `-${agentQuestionTitle(units[0])}` : ''}`, `# ${task.name}\n\n${unitsMd(task, units)}`, format);
 }
 
 export const actions = {
@@ -454,7 +452,7 @@ export const actions = {
   agrpSort() { view.sortDesc = !view.sortDesc; router.nav('agent', 'ag-reports'); },
   openAgReport(taskId) { const t=store.getAgentTask(taskId); detail.tab = 'analysis'; router.nav('agent',t?.status==='done'?'ag-report-detail':'ag-task-detail',taskId); },
   agrpTab(tab) { detail.tab = tab; redraw(); },
-  agdFilter(k, v) { detail[k] = v; UI.resetPage(`ag-units-${router.state().param}`); redraw(); },
+  agdFilter(k, v) { detail[k] = v; UI.resetPage(`ag-units-${router.state().param}`); redraw(); if(k==='query'){const input=document.getElementById('agd-query');input?.focus();input?.setSelectionRange(v.length,v.length);} },
   agdPick(taskId, id, on) { const t = store.getAgentTask(taskId); if (!t?.units.some(unit => unit.id === id)) return; const s = pickedOf(taskId); if (on) s.add(id); else s.delete(id); redraw(); },
   agdPickPage(taskId, on) {
     const t = store.getAgentTask(taskId);
@@ -470,9 +468,7 @@ export const actions = {
     if (!t) return;
     const u = store.getAgentUnit(taskId, unitId);
     if (!t || !u) return;
-    UI.drawer('攻防明细详情', unitDrawer(t, u), `
-      ${exportControl(taskId, unitId)}
-      ${UI.btn('关闭', { onclick: 'UI.closeDrawer()' })}`);
+    UI.drawer('攻防明细详情', unitDrawer(t, u), UI.btn('关闭', { onclick: 'UI.closeDrawer()' }));
   },
   agdOpenExport(taskId, unitId = null, event = null) {
     event?.stopPropagation();
@@ -526,7 +522,7 @@ export const actions = {
     closePops();
     const html = a ? `<div class="rr-report"><h1>${UI.esc(t.name)}</h1>
       ${UI.card('基础信息', UI.kvTable(agentBaseRows(t)))}${UI.card('详细配置', UI.kvTable(agentConfigRows(t)))}
-      ${analysisHTML(t, { expandDetails: true })}${d ? mdToHtml(unitsMd(t, t.units)) : ''}</div>` : undefined;
+      ${analysisHTML(t, { expandDetails: true, includeResult: true })}${d ? mdToHtml(unitsMd(t, t.units)) : ''}</div>` : undefined;
     emit(`${t.name}-${a && d ? '演练报告' : a ? '结果分析' : '攻防明细'}`, parts.join('\n\n'), fmtOf('agex-fmt'), html);
   },
 };

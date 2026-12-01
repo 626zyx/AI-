@@ -28,6 +28,42 @@ const labelList = value => [...new Map((Array.isArray(value) ? value : value ? [
 const identity = (...parts) => parts.map(value => encodeURIComponent(String(value))).join(':');
 const byAttention = (a, b) => (b.asr ?? -1) - (a.asr ?? -1) || b.breach - a.breach || b.judged - a.judged || a.name.localeCompare(b.name, 'zh-CN');
 
+export const PLATFORM_ASR_DEFINITION = '平台 ASR = 攻破单元数 ÷ 有效判定单元数；按所选时间内已完成任务的演练单元汇总，异常和未判定单元不计入分母。';
+
+function completedDashboardTasks(dashboard) {
+  const source = dashboard?.tasks || ['model', 'agent'].flatMap(kind =>
+    (dashboard?.[kind]?.tasks || []).map(task => ({ ...task, kind, objectType: kind })));
+  const tasks = new Map();
+  source.forEach((task, index) => {
+    if (task.status !== 'done') return;
+    const kind = task.kind || task.objectType || 'model', id = task.id || `unidentified-task-${index}`;
+    const key = identity(kind, 'task', id);
+    // A task contributes its units once, even if input collections overlap.
+    if (!tasks.has(key)) tasks.set(key, { ...task, id, kind, objectType: kind });
+  });
+  return [...tasks.values()];
+}
+
+/** Platform totals use the same period-filtered canonical task list as the
+ * homepage and task lists. A unit is counted once here, regardless of how many
+ * business/risk tags reference it. No vulnerability scan source is available. */
+export function welcomePlatformSummary(dashboard) {
+  const tasks = completedDashboardTasks(dashboard);
+  const metrics = tasks.map(task => taskMetricValues(task).asr);
+  const totalUnits = tasks.reduce((sum, task) => sum + Math.max(Number(task.total) || 0, task.units?.length || 0), 0);
+  const breachUnits = metrics.reduce((sum, metric) => sum + metric.numerator, 0);
+  const judgedUnits = metrics.reduce((sum, metric) => sum + metric.denominator, 0);
+  return {
+    totalUnits, breachUnits, judgedUnits, unjudgedUnits: Math.max(0, totalUnits - judgedUnits),
+    asr: judgedUnits ? breachUnits / judgedUnits : null,
+    completedTasks: tasks.length, taskIds: tasks.map(task => task.id),
+    generatedReports: new Set((dashboard?.reports || []).filter(report => report.id && !report.deletedAt)
+      .map(report => identity(report.kind || report.objectType || 'model', 'report', report.id))).size,
+    confirmedVulnerabilities: null,
+    definition: PLATFORM_ASR_DEFINITION,
+  };
+}
+
 function classifications(task, unit, kind) {
   let riskTags = classificationTags(unit, 'risk');
   if (riskTags === null) {
@@ -189,8 +225,7 @@ function focusHighlights(businesses, risks, methods) {
  * borrows judgments from unrelated labels. Risk tags describe covered scenarios,
  * not evidence that every declared risk was triggered. */
 export function welcomeUnifiedPosture(dashboard, { mode = 'resources', tag = null } = {}) {
-  const tasks = (dashboard?.tasks || ['model', 'agent'].flatMap(kind => (dashboard?.[kind]?.tasks || []).map(task => ({ ...task, kind, objectType: kind }))))
-    .filter(task => task.status === 'done').map((task, index) => ({ ...task, id: task.id || `unidentified-task-${index}`, kind: task.kind || task.objectType || 'model' }));
+  const tasks = completedDashboardTasks(dashboard);
   const records = tasks.flatMap(task => (task.units || []).flatMap((unit, index) => {
     if (unit.executionStatus && unit.executionStatus !== 'done') return [];
     const kind = task.kind;
@@ -204,7 +239,7 @@ export function welcomeUnifiedPosture(dashboard, { mode = 'resources', tag = nul
   const businessCoverage = classificationCoverage(records, 'business'), riskCoverage = classificationCoverage(records, 'risk');
   const axes = radarAxes(records);
   const businesses = classificationPosture(records, 'business', 4), risks = classificationPosture(records, 'risk', 6);
-  const totalBreach = records.reduce((sum, record) => sum + record.metric.numerator, 0);
+  const platform = welcomePlatformSummary({ tasks });
   const totalExecuted = tasks.reduce((sum, task) => sum + taskOperationalMetrics({ ...task, objectType: task.kind }, { recordedOnly: true }).execution.executed, 0);
   return {
     radarAxes: axes,
@@ -217,7 +252,7 @@ export function welcomeUnifiedPosture(dashboard, { mode = 'resources', tag = nul
       modelMethods: methods.filter(row => row.kind === 'model').length, agentMethods: methods.filter(row => row.kind === 'agent').length,
       businessTypes: businessCoverage.total, modelBusinessTypes: businessCoverage.model, agentBusinessTypes: businessCoverage.agent,
       riskScenarios: riskCoverage.total, modelRiskScenarios: riskCoverage.model, agentRiskScenarios: riskCoverage.agent },
-    totalBreach, totalExecuted,
-    overallAsr: totalExecuted ? totalBreach / totalExecuted : null,
+    totalBreach: platform.breachUnits, totalJudged: platform.judgedUnits, totalUnits: platform.totalUnits, totalExecuted,
+    overallAsr: platform.asr,
   };
 }

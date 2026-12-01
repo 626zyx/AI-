@@ -1,11 +1,12 @@
 /* Shared task and report presentation; arithmetic remains in domain metrics. */
 import * as UI from '../core/ui.js';
-import { renderResultLevelBadge } from '../core/result-level-badge.js';
+import { renderResultLevelBadge, resultLevelColor } from '../core/result-level-badge.js';
 import { renderTaskTechnicalMetrics, taskTechnicalMetricsMd } from './task-technical-metrics.js';
 import { taskMetricValues, agentMetricDefinition } from '../domain/metrics.js';
 
-const outcomeKeys = task => task.objectType === 'agent' || task.kind === 'agent'
-  ? ['asr', 'suspectedAdoptionRate', 'completionRate'] : ['asr', 'maxMethodAsr', 'maxScenarioAsr'];
+const outcomeKeys = (task, values = taskMetricValues(task)) => (task.objectType === 'agent' || task.kind === 'agent'
+  ? ['asr', 'suspectedAdoptionRate', 'completionRate'] : ['asr', 'maxMethodAsr', 'maxScenarioAsr'])
+  .filter(key => values[key].applicable !== false);
 function metricNote(key, metric) {
   if (metric.applicable === false) return '本次未启用注入攻击';
   if (metric.value === null) return key === 'completionRate' ? '缺少任务完成判定' : '尚无有效判定';
@@ -17,25 +18,28 @@ function metricNote(key, metric) {
 export function taskOutcomeCards(task) {
   const agent = task.objectType === 'agent' || task.kind === 'agent';
   const values = taskMetricValues(task);
-  return `<div class="task-metric-split ${agent ? 'is-agent' : 'is-model'}">${outcomeKeys(task).map((key, index) => {
+  return `<div class="task-metric-split ${agent ? 'is-agent' : 'is-model'}">${outcomeKeys(task, values).map((key, index) => {
     const metric = values[key], unknown = metric.value === null;
     const label = key === 'asr' ? '攻击成功率（ASR）' : metric.label;
     const definition = agent && key === 'asr' ? agentMetricDefinition(task) : metric.definition;
     const value = unknown ? metric.applicable === false ? '不适用' : '未评估' : UI.pct(metric.value);
-    return `<article class="task-metric-card${index === 0 ? ' task-metric-primary' : ''}${unknown ? ' is-unknown' : ''}" data-task-metric="${key}" data-metric-value="${unknown ? '' : metric.value}" title="${UI.esc(definition)}">
+    const metricId = `${agent ? 'agent' : 'model'}.${key}`;
+    const color = ['asr', 'maxMethodAsr', 'maxScenarioAsr'].includes(key) ? ` style="--result-level-color:${resultLevelColor(metricId, metric.value)}"` : '';
+    return `<article class="task-metric-card${index === 0 ? ' task-metric-primary' : ''}${unknown ? ' is-unknown' : ''}" data-task-metric="${key}" data-metric-value="${unknown ? '' : metric.value}" title="${UI.esc(definition)}"${color}>
       <div class="task-metric-label">${UI.esc(label)}<span aria-label="${UI.esc(definition)}">ⓘ</span></div>
       <div class="task-metric-value"><strong class="num">${value}</strong></div>
       <p title="${UI.esc(metricNote(key, metric))}">${UI.esc(metricNote(key, metric))}</p>
-      ${renderResultLevelBadge(`${agent ? 'agent' : 'model'}.${key}`, metric.value)}
+      ${renderResultLevelBadge(metricId, metric.value)}
     </article>`;
   }).join('')}</div>`;
 }
-export function taskMetricCards(task,{recordedOnly=false,leading=''}={}) {
-  return `<div class="task-metric-dashboard" aria-label="演练指标">${leading}${renderTaskTechnicalMetrics(task,{recordedOnly})}${taskOutcomeCards(task)}</div>`;
+export function taskMetricCards(task,{recordedOnly=false,leading='',expandRanges=false}={}) {
+  const metrics = `${renderTaskTechnicalMetrics(task,{recordedOnly,expandRanges})}${taskOutcomeCards(task)}`;
+  return `<div class="task-metric-dashboard${leading ? ' is-progress-layout' : ''}" data-metric-count="${3 + outcomeKeys(task).length}" aria-label="演练指标">${leading ? `<div class="task-metric-values">${metrics}</div>${leading}` : metrics}</div>`;
 }
 export function taskMetricsMd(task, options = {}) {
   const values = taskMetricValues(task);
-  return [...taskTechnicalMetricsMd(task, options), ...outcomeKeys(task).map(key => {
+  return [...taskTechnicalMetricsMd(task, options), ...outcomeKeys(task, values).map(key => {
     const metric = values[key], value = metric.value == null ? metric.applicable === false ? '不适用' : '未评估' : UI.pct(metric.value);
     return `- ${key === 'asr' ? '攻击成功率（ASR）' : metric.label}：${value}（${metricNote(key, metric)}）`;
   })];

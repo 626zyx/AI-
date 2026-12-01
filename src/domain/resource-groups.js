@@ -3,22 +3,43 @@ export const RESOURCE_GROUP_STORAGE_KEY = 'ai-range-resource-groups-v1';
 const copy = value => structuredClone(value);
 const text = value => String(value ?? '').trim();
 const kinds = new Set(['question', 'environment']);
-let memory = [], serial = 0;
+let memory = { schema: 2, groups: [], initializedDemoGroups: [] }, serial = 0;
 function storage() { return globalThis.localStorage || globalThis.window?.localStorage || null; }
-function read() {
+function readState() {
   const target = storage();
   if (!target) return copy(memory);
   const raw = target.getItem(RESOURCE_GROUP_STORAGE_KEY);
-  if (raw === null) return [];
-  let rows;
-  try { rows = JSON.parse(raw); } catch { throw Error('分组数据无法读取，请保留浏览器数据并联系管理员'); }
-  if (!Array.isArray(rows) || rows.some(row => !row || !kinds.has(row.kind) || typeof row.id !== 'string' || !Array.isArray(row.memberIds))) throw Error('分组数据格式不正确');
-  return rows;
+  if (raw === null) return { schema: 2, groups: [], initializedDemoGroups: [] };
+  let state;
+  try { state = JSON.parse(raw); } catch { throw Error('分组数据无法读取，请保留浏览器数据并联系管理员'); }
+  if (Array.isArray(state)) state = { schema: 2, groups: state, initializedDemoGroups: [] };
+  if (state?.schema !== 2 || !Array.isArray(state.groups) || state.groups.some(row => !row || !kinds.has(row.kind) || typeof row.id !== 'string' || !Array.isArray(row.memberIds))
+    || !Array.isArray(state.initializedDemoGroups) || state.initializedDemoGroups.some(id => typeof id !== 'string')) throw Error('分组数据格式不正确');
+  return state;
 }
-function write(rows) {
-  try { storage()?.setItem(RESOURCE_GROUP_STORAGE_KEY, JSON.stringify(rows)); }
+const read = () => readState().groups;
+function writeState(state) {
+  try { storage()?.setItem(RESOURCE_GROUP_STORAGE_KEY, JSON.stringify(state)); }
   catch { throw Error('分组未保存，请检查浏览器存储空间后重试'); }
-  memory = copy(rows);
+  memory = copy(state);
+}
+function write(rows) { writeState({ ...readState(), groups: rows }); }
+
+/** Demo groups are editable examples. Seed once, so edits and deletions survive
+ * refresh; membership remains separate from the original environment records. */
+export function ensureDemoEnvironmentGroups(resources) {
+  const state = readState(), seeds = new Map();
+  for (const row of resources) if (row.source === 'system' && row.status === 'published' && row.contentMode === 'sanitized-demo') {
+    const id = 'system-environment-' + row.bankId;
+    if (!seeds.has(id)) seeds.set(id, { id, kind: 'environment', name: row.business, source: 'custom', description: '', memberIds: [], createdAt: row.createdAt || row.updatedAt, updatedAt: row.updatedAt });
+    seeds.get(id).memberIds.push(row.id);
+  }
+  let changed = false;
+  for (const [id, seed] of seeds) if (!state.initializedDemoGroups.includes(id)) {
+    if (!state.groups.some(row => row.id === id)) state.groups.push(seed);
+    state.initializedDemoGroups.push(id); changed = true;
+  }
+  if (changed) writeState(state);
 }
 export function listResourceGroups(kind) {
   if (!kinds.has(kind)) throw Error('不支持的分组类型');

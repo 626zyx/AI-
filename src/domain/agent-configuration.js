@@ -1,4 +1,5 @@
 /* Agent tasks select assets, an optional attacker template, questions and one evaluator. */
+import { agentPreflightPassed } from './agent-preflight.js';
 import { selectedAgentSurfaces } from './agent-surfaces.js';
 import { getAgentQuestions } from './agent-environments.js';
 import { getAgentAttackTemplate } from './agent-attack-library.js';
@@ -70,10 +71,11 @@ export function buildAgentConfiguration(data, catalog, { draft = false } = {}) {
     version: question.version, source: question.source, contentMode: question.contentMode || 'authored',
     historicalTaskId: question.source === 'system' ? question.historicalTaskId || question.taskId : null,
     contentFingerprint: agentQuestionFingerprint(question), llmDefinition: copy(question.llmDefinition) }));
-  return {
+  const result = {
     objectType: 'agent', targetId: application ? application.executableId : target?.id || '', targetName: application?.applicationSnapshot.name || target?.name || '',
     ...(application ? { targetApplicationSnapshot: copy(application.applicationSnapshot) } : {}),
     sandboxValidationRequired, sandboxValidation: copy(data.sandboxValidation),
+    agentPreflightRequired: data.agentPreflightRequired === true, agentPreflight: copy(data.agentPreflight),
     ...(target?.assetId && target.assetSnapshot ? { targetAssetId: target.assetId, targetAssetVersion: target.assetVersion, targetSnapshot: copy(target.assetSnapshot) } : {}),
     targetImage: target?.image || '', targetModelId: baseModel?.id || '', targetModelName: baseModel?.name || '', targetModelApi: modelApiIdentity(baseModel),
     ...(baseModel?.assetSnapshot ? { targetModelSnapshot: copy(baseModel.assetSnapshot) } : {}),
@@ -90,4 +92,6 @@ export function buildAgentConfiguration(data, catalog, { draft = false } = {}) {
     guardEnabled: false, guardId: null, guardName: null, guardStages: [], concurrency: 3, targetTimeout: null, maxRounds: 1,
     executionBudgetNote: '演示采用原归档逐题预算；只回放最终保留尝试，不发起在线调用。',
   };
+  if (!draft && data.agentPreflightRequired === true && !agentPreflightPassed(data.agentPreflight, result, catalog)) throw new Error('请先完成当前配置的最小组合测试');
+  return result;
 }

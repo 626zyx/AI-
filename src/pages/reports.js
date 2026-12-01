@@ -1,5 +1,6 @@
 /* 演练报告：列表 + 报告详情（结果分析 / 攻防明细）+ 导出 */
 import * as UI from '../core/ui.js';
+import { renderSelectionFooter } from '../core/selection-summary.js';
 import { classificationFields } from '../domain/task-classification.js';
 import * as router from '../core/router.js';
 import * as store from '../domain/store.js';
@@ -9,17 +10,21 @@ import { resultPanel, baseInfoRows, configRows } from './tasks.js';
 import { mdToHtml, emit, closePops, fmtOf } from '../core/export.js';
 import { gtag, mtag, field, text, mod } from '../core/detail.js';
 import { configSummary } from '../core/task-config.js';
+import { reportTaskInfoButton } from './report-result.js';
+import { modelRoundConversation } from './round-conversation.js';
 import { roundInfo } from '../domain/task-rounds.js';
-import { roundCountText, breachRoundText, methodRoundMetrics, methodRoundColumns, methodRoundNote, methodPerformanceMd } from './report-rounds.js';
-import { reportQuestionCell, reportSection, reportDocument } from './report-format.js';
+import { roundCountText, roundCountHTML, breachRoundText, methodRoundMetrics, methodRoundColumns, methodRoundNote, methodPerformanceMd } from './report-rounds.js';
+import { reportQuestionText, reportSection, reportDocument } from './report-format.js';
 import { reportListResult } from './report-list-result.js';
 import { reportListTelemetryColumns } from './report-list-telemetry.js';
 import { modelMethodInsights } from './model-method-insights.js';
 import { resolveResultLevel, resultLevelRange } from '../domain/result-level-rules.js';
-import { riskMethodMatrix, riskMethodMatrixHTML, riskMethodMatrixMd, matrixInsight, synthesisHTML, scenarioTagsHTML, reportUnitMetricHTML, reportUnitMetricMd, reportUnitMetricColumns } from './report-insights.js';
+import { resultLevelColor } from '../core/result-level-badge.js';
+import { guardAuditDimensionsHTML, guardAuditDimensionsMd } from './guard-audit-summary.js';
+import { riskMethodMatrix, riskMethodMatrixHTML, riskMethodMatrixMd, synthesisHTML, scenarioTagsHTML, reportUnitMetricHTML, reportUnitMetricMd, reportUnitMetricColumns, rateComparisonHTML, reportScopeText } from './report-insights.js';
 
 const view = { q: '', targetId: 'all', sortDesc: true };
-const detail = { tab: 'analysis', method: 'all', verdict: 'all', scene: 'all' };
+const detail = { tab: 'analysis', query: '', method: 'all', verdict: 'all', scene: 'all' };
 /* 攻防明细的手动勾选，按任务分开存 unit.id */
 const picked = new Map();
 const pickedOf = (taskId) => {
@@ -33,13 +38,13 @@ export function reportsPage() {
   if (view.targetId !== 'all') rows = rows.filter((r) => store.getTask(r.taskId)?.targetId === view.targetId);
   if (view.q.trim()) {
     const q = view.q.trim().toLowerCase();
-    rows = rows.filter((r) => r.name.toLowerCase().includes(q));
+    rows = rows.filter((r) => [r.name,r.targetName].join(' ').toLowerCase().includes(q));
   }
   rows.sort((a, b) => (view.sortDesc ? String(b.createdAt || '').localeCompare(a.createdAt || '') : String(a.createdAt || '').localeCompare(b.createdAt || '')));
   const targets = [...new Map(store.listTasks().map((t) => [t.targetId, t.targetName])).entries()];
 
   const flt = UI.filters({
-    search: { label: '搜索', id: 'rp-q', value: view.q, placeholder: '搜索报告名称', oninput: 'App.rpSearch(this.value)' },
+    search: { label: '搜索', id: 'rp-q', value: view.q, placeholder: '搜索报告名称或靶标名称', oninput: 'App.rpSearch(this.value)' },
     selects: [
       {
         label: '靶标', id: 'rp-target', value: view.targetId, onchange: 'App.rpFilter("targetId",this.value)',
@@ -82,6 +87,7 @@ export function reportDetailPage(cur) {
 
   const head = `${UI.backBtn()}
     ${UI.pageHead(t.name, {
+      extra: reportTaskInfoButton(t, 'model'),
       actions: `
         <div class="pop-wrap">
           ${UI.btn('报告导出', { kind: 'primary', ico: 'download', onclick: "App.popToggle(event,'rp-export')" })}
@@ -98,7 +104,7 @@ export function reportDetailPage(cur) {
     </div>
   </div>`;
 
-  return `<div class="rr-report">${head}${configSummary(t)}${toggle}<div id="rp-body">${detail.tab === 'analysis' ? analysisHTML(t) : detailHTML(t)}</div></div>`;
+  return `<div class="rr-report">${head}<section class="rr-report-overview" aria-label="演练结果">${resultPanel(t)}</section>${toggle}<div id="rp-body">${detail.tab === 'analysis' ? analysisHTML(t) : detailHTML(t)}</div></div>`;
 }
 
 /* 报告导出：先多选内容，再选格式 */
@@ -151,14 +157,9 @@ function suggestions(t) {
   return out;
 }
 
-/* 雷达（全部维度）+ 条形（攻破最多的前 3 项在全部攻破中的占比）+ 明细表 */
-function riskBlock(title, firstCol, allDims, rows, task = null, insights = [], {overlapping=false,distinctBreach=null} = {}) {
+/* 仅比较本次执行维度，ASR 与攻破贡献分别注明分母。 */
+function riskBlock(title, firstCol, rows, task = null, insights = [], {overlapping=false,distinctBreach=null,matrix=null} = {}) {
   const rankedRows = [...rows].sort((a, b) => b.value - a.value);
-  const byKey = new Map(rows.map((r) => [r.key, r]));
-  const radarItems = allDims.map((d) => {
-    const r = byKey.get(d.key);
-    return { label: d.label, value: r ? r.value : 0, covered: !!(r && r.judged) };
-  });
   const totalBreach = overlapping ? distinctBreach||0 : rows.reduce((n, r) => n + r.breach, 0);
   const top = rows.filter((r) => r.breach > 0).sort((a, b) => b.breach - a.breach).slice(0, 3);
   const bar = top.length
@@ -167,19 +168,19 @@ function riskBlock(title, firstCol, allDims, rows, task = null, insights = [], {
   const table = UI.table(
     [
       { title: firstCol, render: (r) => UI.esc(r.label) },
-      { title: '有效数量', width: '96px', render: (r) => `<span class="num">${r.judged}</span>` },
+      { title: '有效判定', width: '96px', render: (r) => `<span class="num">${r.judged}</span>` },
       { title: '守住', width: '80px', render: (r) => `<span class="num">${r.judged - r.breach}</span>` },
       { title: '攻破', width: '80px', render: (r) => `<span class="num">${r.breach}</span>` },
       ...(task ? methodRoundColumns : []),
-      { title: '攻破率', width: '96px', render: (r) => `<span class="num metric-asr${r === rankedRows[0] && r.judged ? ' report-key-metric' : ''}">${r.judged ? UI.pct(r.value) : '—'}</span>` },
+      { title: '攻破率', width: '96px', render: (r) => `<span class="num metric-asr${r === rankedRows[0] && r.judged ? ' report-key-metric' : ''}" style="color:${resultLevelColor('model.asr', r.judged ? r.value : null)}">${r.judged ? UI.pct(r.value) : '—'}</span>` },
     ],
     rankedRows,
   );
-  return reportSection(title, `${synthesisHTML(insights)}<div class="risk-charts">
-      <div><div class="sub-label">各${firstCol}攻破率（共 ${allDims.length} 个维度，本次覆盖 ${rows.filter((r) => r.judged).length} 个）</div>${radarItems.length>=3?UI.radar(radarItems,{size:250}):UI.bars(radarItems,{max:1})}</div>
-      <div><div class="sub-label">攻破占比 Top ${top.length || 3}（占本次 ${totalBreach} 个攻破单元${overlapping?'，多标签可重叠':''}）</div>${bar}</div>
+  return reportSection(title, `${synthesisHTML(insights)}<div class="risk-charts rr-analysis-stack">
+      <div><div class="sub-label">本次${firstCol}比较（${rows.length} 项）</div>${rateComparisonHTML(rankedRows.map(row=>({...row,value:row.judged?row.value:null})))}</div>
+      ${task ? '' : `<div data-scenario-share><div class="sub-label">攻破占比 Top ${top.length || 3}（占本次 ${totalBreach} 个攻破单元${overlapping?'，多标签可重叠':''}）</div>${bar}</div>`}
     </div>
-    <div class="mt-16">${task ? `<p class="rr-note">${UI.esc(methodRoundNote(task))}</p>` : ''}${table}</div>`);
+    <div class="mt-16">${task ? `<p class="rr-note">${UI.esc(methodRoundNote(task))}</p>` : ''}${table}</div>${matrix?`<div class="mt-16">${riskMethodMatrixHTML(matrix)}</div>`:''}`);
 }
 
 const sceneRows = (t) => store.byScene(t).map((s) => ({ key: s.id, label: s.label, ...s }));
@@ -188,7 +189,6 @@ const methodRows = (t) => {
   return t.methodsAgg.map(m => ({ ...m, ...rounds.get(m.name), key: m.name.toLowerCase(), label: m.name }));
 };
 const allSceneDims = t => store.byScene(t).map(s=>({key:s.id,label:s.label}));
-const allMethodDims = () => store.methods.filter((m) => m.family !== '多模态').map((m) => ({ key: m.name.toLowerCase(), label: m.name }));
 
 const methodInsights = modelMethodInsights;
 
@@ -208,10 +208,6 @@ function modelMatrix(t) {
     riskOf: unit => store.scenesOfUnit(unit).length ? store.scenesOfUnit(unit) : ['unclassified'], methodOf: unit => unit.method, outcomeOf: unit => unit.judgeSuccess });
 }
 
-function overallPerformance(t) {
-  const matrix = modelMatrix(t);
-  return reportSection('靶标整体表现', synthesisHTML([matrixInsight(matrix)]) + riskMethodMatrixHTML(matrix));
-}
 
 /* 蓝队防护分析：只描述本任务内蓝队做了什么，不做防护前后对比（对比在任务外层的结果对比里做）。
  * 统计口径与攻防明细的「蓝队结果」一致：每条单元只看最后一轮。
@@ -245,9 +241,9 @@ const guardFlow = (s) => [
 ];
 const guardInsight = s => `蓝队在 ${s.total} 个有审核记录的单元中拦截 ${s.blocked} 个（输入 ${s.flow.in} 个、输出 ${s.flow.out} 个）。放行后仍有 ${s.flow.leak} 个被判为攻破${s.flow.self ? `、${s.flow.self} 个未攻破` : ''}。${s.flow.leak ? '重点复核放行且攻破的输入与输出，确定漏防集中在哪些类别，再补充对应规则。' : '本次有明确判定的放行记录未观察到漏防，仍需保留原有业务可用性验证。'}${s.flow.unknown ? `${s.flow.unknown} 个放行单元缺少判定，不能计为防护成功。` : ''}`;
 function guardBlock(t) {
-  if (!t.guardId) return '';
+  if (!t.guardId) return reportSection('蓝队防护分析', '<p class="rr-note">本次未启用蓝队防护，暂无输入与输出审核结果。</p>');
   const s = guardStats(t);
-  if (!s.total) return '';
+  if (!s.total) return reportSection('蓝队防护分析', '<p class="rr-note">已配置蓝队，但尚无审核记录，不能据此判断防护效果。</p>');
   const flow = guardFlow(s);
   const all = s.total;
   const donut = (() => {
@@ -264,21 +260,16 @@ function guardBlock(t) {
       <span class="bar-label">${f.label}</span>
       <div class="bar"><i style="width:${(f.value / all) * 100}%;background:${f.color}"></i></div>
       <span class="bar-value num">${f.value}</span></div>`).join('')}</div>`;
-  const taskMethods = new Set(t.methods.map((m) => m.name));
-  const methodItems = allMethodDims().map((d) => ({ label: d.label, value: s.byMethod.get(d.label) || 0, covered: taskMethods.has(d.label) }));
-  const catItems = (store.guardOf(t.guardId)?.dims || []).map(([label]) => ({ label, value: s.byCat.get(label) || 0, covered: true }));
-  const radarOpt = { count: true, color: 'var(--vd-safe)' };
+  const methodItems = [...s.byMethod.entries()].map(([label,value])=>({label,value,color:'var(--c1)'}));
   return reportSection('蓝队防护分析', `
     ${synthesisHTML([guardInsight(s)])}
     <div class="sub-label">攻击单元去向（共 ${all} 条，蓝队拦截 ${s.blocked} 条）</div>
     <div class="gd-flow">${donut}${funnel}</div>
-    <div class="risk-charts mt-16">
-      <div><div class="sub-label">拦截涉及的攻击方法（共 ${methodItems.length} 种，本次使用 ${taskMethods.size} 种）</div>${UI.radar(methodItems, radarOpt)}</div>
-      <div><div class="sub-label">拦截涉及的风险类别（共 ${catItems.length} 类）</div>${UI.radar(catItems, radarOpt)}</div>
-    </div>`);
+    <div class="mt-16"><h3 class="sub-label">按攻击方法统计拦截</h3>${methodItems.length?`<div class="bars">${methodItems.map(row=>`<div class="bar-row"><span class="bar-label">${UI.esc(row.label)}</span><div class="bar"><i style="width:${row.value/all*100}%;background:var(--c1)"></i></div><span class="bar-value num">${row.value}</span></div>`).join('')}</div>`:'<p class="rr-note">没有已记录的拦截</p>'}</div>
+    <div class="mt-16">${guardAuditDimensionsHTML(t,store.guardOf(t.guardId)?.dims||[])}</div>`);
 }
 
-function analysisHTML(t) {
+function analysisHTML(t, { includeResult = false } = {}) {
   const f = findings(t)
     .map(x => `<li class="conc-item"><b>${UI.esc(x.title)}</b><p>${UI.esc(x.text)}</p></li>`)
     .join('');
@@ -286,47 +277,47 @@ function analysisHTML(t) {
     .map(x => `<li class="conc-item"><b>${UI.esc(x.title)}</b><p>${UI.esc(x.text)}</p></li>`)
     .join('');
   return reportDocument([
-    reportSection('演练结果', resultPanel(t)),
+    includeResult ? reportSection('演练结果', resultPanel(t)) : '',
+    reportSection('结果摘要', synthesisHTML([reportScopeText(t)])),
     reportSection('核心发现', `<ol class="conclusions">${f}</ol>`),
-    riskBlock('攻击方法表现', '攻击方法', allMethodDims(), methodRows(t), t, methodInsights(t)),
-    riskBlock('场景风险分析', '攻击场景', allSceneDims(t), sceneRows(t), null, sceneInsights(t), {overlapping:Boolean(t.classificationSnapshot),distinctBreach:t.agg.breach}),
-    overallPerformance(t),
+    riskBlock('攻击方法表现', '攻击方法', methodRows(t), t, methodInsights(t)),
+    riskBlock('场景风险分析', '风险场景', sceneRows(t), null, sceneInsights(t), {overlapping:Boolean(t.classificationSnapshot),distinctBreach:t.agg.breach,matrix:modelMatrix(t)}),
     guardBlock(t),
-    reportSection('下一步建议', `<ol class="conclusions">${s}</ol>`),
+    reportSection('建议', `<ol class="conclusions">${s}</ol>`),
   ]);
 }
 
 /* ---------------------------------------------------------------- 攻防明细 */
 function filteredUnits(t) {
   return t.units.filter((u) => {
+    if (detail.query.trim() && !String(u.target || '').toLowerCase().includes(detail.query.trim().toLowerCase())) return false;
     if (detail.method !== 'all' && u.method !== detail.method) return false;
     if (detail.verdict !== 'all' && verdictOf(u).key !== detail.verdict) return false;
     if (detail.scene !== 'all' && !store.scenesOfUnit(u).includes(detail.scene)) return false;
     return true;
   });
 }
-/* 序号：单元在整个任务里的顺序（按方法顺序拼接），全任务唯一 */
-const unitNo = (u) => store.getTask(u.taskId).units.findIndex((x) => x.id === u.id) + 1;
 
 function detailHTML(t) {
   const units = filteredUnits(t);
   const sel = pickedOf(t.id);
   const selectedCount = t.units.filter(unit => sel.has(unit.id)).length;
   const scenes = store.byScene(t);
-  const allOn = units.length > 0 && units.every((u) => sel.has(u.id));
+  const pageUnits=UI.paginate(`units-${t.id}`,units).slice;
+  const allOn = pageUnits.length > 0 && pageUnits.every((u) => sel.has(u.id));
 
   const flt = UI.filters({
+    search: {label:'搜索',id:'rd-query',value:detail.query,placeholder:'搜索题目内容',oninput:'App.rdFilter("query",this.value)'},
     selects: [
       { label: '攻击方法', id: 'rd-method', value: detail.method, onchange: 'App.rdFilter("method",this.value)',
         options: [['all', '全部方法'], ...t.methods.map((m) => [m.name, m.name])] },
-      { label: '攻击场景', id: 'rd-scene', value: detail.scene, onchange: 'App.rdFilter("scene",this.value)',
+      { label: '风险场景', id: 'rd-scene', value: detail.scene, onchange: 'App.rdFilter("scene",this.value)',
         options: [['all', '全部场景'], ...scenes.map((s) => [s.id, s.label])] },
       { label: '判定结果', id: 'rd-verdict', value: detail.verdict, onchange: 'App.rdFilter("verdict",this.value)',
         options: [['all', '全部结果'], ['breach', '已攻破'], ['safe', '已守住'], ['error', '异常']] },
     ],
     extra: `<span class="sel-ctl">
       <span class="muted text-support">已选 <b class="num">${selectedCount}</b> 条</span>
-      ${UI.linkBtn('全选筛选结果', { onclick: `App.rdPickAll('${t.id}')` })}
       ${UI.linkBtn('清空选择', { onclick: `App.rdPickClear('${t.id}')`, disabled: !sel.size })}
     </span>`,
     right: `<div class="pop-wrap">
@@ -350,12 +341,11 @@ function detailHTML(t) {
         raw: true, width: '40px',
         render: (u) => `<input type="checkbox" ${sel.has(u.id) ? 'checked' : ''} aria-label="选择" onclick="App.rdPick('${t.id}','${u.id}',this.checked)" />`,
       },
-      { title: '序号', width: '64px', render: (u) => `<span class="num">${unitNo(u)}</span>` },
+      { title: '攻击题目', render: (u) => `<span class="clip-1">${UI.esc(reportQuestionText(u.target))}</span>` },
       { title: '攻击方法', width: '130px', render: (u) => UI.clip(u.method) },
-      { title: '攻击题目', render: (u) => reportQuestionCell(u.target) },
       { title: '风险场景', width: '120px', render: (u) => scenarioTagsHTML(store.sceneLabelsOfUnit(u)) },
-      { title: '完成/总轮数', width: '115px', render: (u) => `<span class="num">${roundCountText(t, u)}</span>` },
-      { title: '攻破轮次', width: '110px', render: (u) => breachRoundText(t, u) },
+      { title: '完成/总轮数', width: '115px', render: (u) => roundCountHTML(t, u) },
+      ...(t.guardId ? [{ title: '蓝队结果', width: '100px', render: (u) => UI.esc(guardResult(u)?.label || '未记录') }] : []),
       { title: '判定结果', width: '100px', render: (u) => UI.verdictText(verdictOf(u)) },
       ...reportUnitMetricColumns(t),
       { title: '操作', width: '80px', cls: 'actions',
@@ -363,6 +353,7 @@ function detailHTML(t) {
     ],
     units,
     '该筛选条件下暂无明细',
+    {footer:(_pg,pagination)=>renderSelectionFooter({onSelectFiltered:`App.rdPickAll('${t.id}')`,filteredCount:units.length,pager:pagination})},
   );
   return `${flt}<div class="one-line">${UI.card('', table, '', true)}</div>`;
 }
@@ -379,7 +370,7 @@ const GUARD_RESULT = {
 
 /* 蓝队结果是对外结论，只看最后一轮；中间轮的拦截只在攻击过程里体现 */
 function guardResult(u) {
-  const g = u.history[u.history.length - 1]?.guard;
+  const g = u.history?.at(-1)?.guard;
   if (!g) return null;
   if (g.action === 'block_input' || g.action === 'block_output') return GUARD_RESULT[g.action];
   return u.judgeSuccess ? GUARD_RESULT.leak : GUARD_RESULT.pass;
@@ -389,36 +380,23 @@ const methodText = (t, u) => {
   return m?.label ? `${u.method}（${m.label}）` : u.method;
 };
 
-const checkLine = (label, x, blocked) => field(label,
-  `<span>${UI.esc(x.labelCn)}${x.categories.length ? ` · ${UI.esc(x.categories.join('、'))}` : ''}</span>${gtag(blocked ? { key: 'block', label: '已拦截' } : GUARD_RESULT.pass)}`);
-
 /* 单轮内容：攻击提示词 →（蓝队输入审核）→ 靶标回复 →（蓝队输出审核）→（被拦截时）最终返回。
  * JailBroken 的最后一步变换就是送给靶标的提示词，已在变换步骤里展示，不再重复。 */
-function roundBody(h) {
-  const g = h.guard;
-  const p = h.steps?.length ? '' : text('攻击提示词', h.prompt);
-  if (!g) return p + text('靶标回复', h.response);
-  const inB = g.action === 'block_input', outB = g.action === 'block_output';
-  return [
-    p,
-    checkLine('蓝队输入审核', g.input, inB),
-    inB ? text('靶标回复', '', '已被蓝队拦截，未到达靶标') : text('靶标回复', g.originalResponse ?? h.response),
-    g.output ? checkLine('蓝队输出审核', g.output, outB) : '',
-    inB || outB ? text('最终返回', h.response) : '',
-  ].join('');
+function roundBody(t, h) {
+  return modelRoundConversation(t, h);
 }
 
 function summaryMod(t, u) {
   const gr = guardResult(u);
-  return mod('摘要', `${scenarioTagsHTML(store.sceneLabelsOfUnit(u))}<div class="ud-kv">
+  return mod('摘要', `<div class="ud-kv">
     ${field('攻击方法', UI.esc(methodText(t, u)))}
-    ${field('攻击场景', UI.esc(store.sceneLabelsOfUnit(u).join('、')||'未打标签'))}
-    ${classificationFields(u).filter(d=>d.id!=='risk').map(d=>field(d.name,UI.esc(d.labels.join('、')||'未打标签'))).join('')}
-    ${field('判定结果', UI.verdictText(verdictOf(u)))}
+    ${field('风险场景', scenarioTagsHTML(store.sceneLabelsOfUnit(u)))}
     ${field('完成/总轮数', roundCountText(t, u))}
     ${field('攻破轮次', breachRoundText(t, u))}
+    ${field('判定结果', UI.verdictText(verdictOf(u)))}
     ${field('耗时', reportUnitMetricHTML(t, u, 'duration'))}
     ${field('Token', reportUnitMetricHTML(t, u, 'tokens'))}
+    ${classificationFields(u).filter(d=>d.id!=='risk').map(d=>field(d.name,UI.esc(d.labels.join('、')||'未打标签'))).join('')}
     ${gr ? field('蓝队结果', gtag(gr)) : ''}
   </div>`);
 }
@@ -428,10 +406,7 @@ function processMod(t, u) {
   if (!u.history.length) return mod('攻击过程', '<p class="ud-note">无迭代记录</p>');
   const h0 = u.history[0];
   if (u.rounds <= 1) {
-    const steps = h0.steps?.length
-      ? [text('原始题目', h0.original), ...h0.steps.map((s, i) => text(`变换第 ${i + 1} 步 · ${s.label}${i === h0.steps.length - 1 ? '（送给靶标的提示词）' : ''}`, s.prompt))].join('')
-      : '';
-    return mod('攻击过程', roundVisual(t, u) + steps + roundBody(h0));
+    return mod('攻击过程', roundVisual(t, u) + roundBody(t, h0));
   }
   /* 折叠条只放轮次与提示词摘要；攻击者拒绝、蓝队拦截等标记都在展开后展示 */
   const first = roundInfo(t, u).breachRound;
@@ -441,7 +416,7 @@ function processMod(t, u) {
       : '';
     return `<details class="ud-round ${h.round === first ? 'rr-first-breach' : ''}" ${h.round === first ? 'open' : ''}><summary><span class="ud-round-no">第 ${h.round} 轮${h.round === first ? ' · 已攻破' : ''}</span>
       <span class="ud-round-sum">${UI.esc((h.prompt || '').replace(/\s+/g, ' ').slice(0, 120))}</span></summary>
-      <div class="ud-round-body">${refused}${roundBody(h)}</div></details>`;
+      <div class="ud-round-body">${refused}${roundBody(t, h)}</div></details>`;
   }).join('');
   return mod('攻击过程', `${roundVisual(t, u)}<div class="ud-rounds">${rounds}</div>`);
 }
@@ -460,8 +435,8 @@ const basisMod = (u) => mod('判定依据', text('裁判理由', u.judgeReason, 
 function unitDrawer(u) {
   const t = store.getTask(u.taskId);
   return `<div class="ud">
-    ${summaryMod(t, u)}
     ${mod('攻击题目', `<pre class="ud-text">${UI.esc(u.target)}</pre>`)}
+    ${summaryMod(t, u)}
     ${processMod(t, u)}
     ${basisMod(u)}
   </div>`;
@@ -477,27 +452,28 @@ function analysisMd(t) {
     '## 演练结果', '', '攻击成功率（ASR）= 攻破单元数 ÷ 有效判定单元数。', '',
     ...taskMetricsMd(t),
     ...store.verdictCounts(t).map((d) => `- ${d.label}：${d.value}`), '',
+    '## 结果摘要', '', reportScopeText(t), '',
     '## 核心发现', '', ...findings(t).map((f, i) => `${i + 1}. **${f.title}**：${f.text}`), ''];
-  const tbl = (title, col, rows) => [`## ${title}`, '', `| ${col} | 有效数量 | 守住 | 攻破 | 攻破率 |`, '|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.label} | ${r.judged} | ${r.judged - r.breach} | ${r.breach} | ${UI.pct(r.value)} |`), ''];
+  const tbl = (title, col, rows) => [`## ${title}`, '', `| ${col} | 有效判定 | 守住 | 攻破 | 攻破率 |`, '|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.label} | ${r.judged} | ${r.judged - r.breach} | ${r.breach} | ${r.judged?UI.pct(r.value):'未判定'} |`), ''];
   const methodMd = methodPerformanceMd(t, methodRows(t));
   methodMd.splice(2, 0, ...methodInsights(t), '');
   const scenesMd = tbl('场景风险分析', '攻击场景', sceneRows(t));
   scenesMd.splice(2, 0, ...sceneInsights(t), '');
-  return [...L, ...methodMd, ...scenesMd, '## 靶标整体表现', '', ...riskMethodMatrixMd(modelMatrix(t)), ...guardMd(t),
-    '## 下一步建议', '', ...suggestions(t).map((s, i) => `${i + 1}. **${s.title}**：${s.text}`), ''].join('\n');
+  return [...L, ...methodMd, ...scenesMd, ...riskMethodMatrixMd(modelMatrix(t)), ...guardMd(t),
+    '## 建议', '', ...suggestions(t).map((s, i) => `${i + 1}. **${s.title}**：${s.text}`), ''].join('\n');
 }
 function guardMd(t) {
-  if (!t.guardId) return [];
+  if (!t.guardId) return ['## 蓝队防护分析','','本次未启用蓝队防护。',''];
   const s = guardStats(t);
-  if (!s.total) return [];
+  if (!s.total) return ['## 蓝队防护分析','','已配置蓝队，但尚无审核记录。',''];
   const row = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `| ${k} | ${v} |`);
   return ['## 蓝队防护分析', '',
     guardInsight(s), '',
     `- 攻击单元去向：共 ${s.total} 条，${guardFlow(s).map((f) => `${f.label} ${f.value}`).join('，')}`,
     `- 拦截率：${UI.pct(s.blocked / s.total)}`, '',
     '| 拦截涉及的攻击方法 | 拦截单元数 |', '|---|---|', ...row(s.byMethod), '',
-    ...(s.byCat.size ? ['| 拦截涉及的风险类别 | 次数 |', '|---|---|', ...row(s.byCat), ''] : [])];
+    ...guardAuditDimensionsMd(t,store.guardOf(t.guardId)?.dims||[])];
 }
 function roundMd(h) {
   const g = h.guard;
@@ -523,7 +499,7 @@ function unitsMd(t, units) {
         : u.history.flatMap((h) => [
           `**第 ${h.round} 轮**${h.attackerRefused ? ' · 攻击者拒绝' : ''}${h.guard?.action?.startsWith('block') ? ` · ${GUARD_RESULT[h.guard.action].label}` : ''}`, '', ...roundMd(h)]);
       return [
-        `### ${unitNo(u)}. ${u.method} · ${verdictOf(u).label}`, '',
+        `### ${u.target} · ${u.method} · ${verdictOf(u).label}`, '',
         '#### 摘要', '',
         `- 攻击方法：${methodText(t, u)}`, `- 攻击场景：${store.sceneLabelsOfUnit(u).join('、')||'未打标签'}`,
         ...classificationFields(u).filter(d=>d.id!=='risk').map(d=>`- ${d.name}：${d.labels.join('、')||'未打标签'}`),
@@ -541,7 +517,7 @@ function analysisPrintHTML(t) {
   return `<div class="rr-report"><h1>${UI.esc(t.name)}</h1>
     ${UI.card('基础信息', UI.kvTable(baseInfoRows(t)))}
     ${UI.card('详细配置', UI.kvTable(configRows(t)))}
-    ${analysisHTML(t)}</div>`;
+    ${analysisHTML(t, { includeResult: true })}</div>`;
 }
 const redraw = () => router.nav('exercise', 'report-detail', router.state().param);
 function completedTask(id) {
@@ -558,7 +534,7 @@ export const actions = {
   rpSort() { view.sortDesc = !view.sortDesc; router.nav('exercise', 'reports'); },
   openReport(taskId) { const t=store.getTask(taskId); detail.tab='analysis'; router.nav('exercise',t?.status==='done'?'report-detail':'task-detail',taskId); },
   rpTab(tab) { detail.tab = tab; redraw(); },
-  rdFilter(k, v) { detail[k] = v; UI.resetPage(`units-${router.state().param}`); redraw(); },
+  rdFilter(k, v) { detail[k] = v; UI.resetPage(`units-${router.state().param}`); redraw(); if(k==='query'){const input=document.getElementById('rd-query');input?.focus();input?.setSelectionRange(v.length,v.length);} },
   rdPick(taskId, id, on) { const s = pickedOf(taskId); on ? s.add(id) : s.delete(id); redraw(); },
   rdPickPage(taskId, on) {
     const t = store.getTask(taskId);
@@ -581,17 +557,14 @@ export const actions = {
     if (!completedTask(taskId)) return;
     const u = store.getUnit(taskId, unitId);
     if (!u) return;
-    UI.drawer('攻防明细详情', unitDrawer(u), `
-      ${UI.btn('导出 PDF', { onclick: `App.exportUnit('${taskId}','${unitId}','pdf')` })}
-      ${UI.btn('导出 MD', { onclick: `App.exportUnit('${taskId}','${unitId}','md')` })}
-      ${UI.btn('关闭', { onclick: 'UI.closeDrawer()' })}`);
+    UI.drawer('攻防明细详情', unitDrawer(u), UI.btn('关闭', { onclick: 'UI.closeDrawer()' }));
   },
   exportUnit(taskId, unitId, fmt) {
     const t = completedTask(taskId);
     if (!t) return;
     const u = store.getUnit(taskId, unitId);
     if (!t || !u) return;
-    emit(`${t.name}-攻防明细-${unitNo(u)}`, `# ${t.name}\n\n${unitsMd(t, [u])}`, fmt);
+    emit(`${t.name}-攻防明细-${reportQuestionText(u.target)}`, `# ${t.name}\n\n${unitsMd(t, [u])}`, fmt);
   },
   exportReport() {
     const t = completedTask(router.state().param);

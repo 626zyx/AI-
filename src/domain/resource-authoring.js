@@ -86,7 +86,7 @@ export function publishAuthoredResource(id, note = '') {
 }
 export function replaceAuthoredDraft(id, text, format = 'json') {
   const r = own(id); if (r.status !== 'draft') throw new Error('已发布资源需先创建新版本');
-  if (r.kind === 'model') { if(format!=='jsonl')throw Error('模型题库仅支持 JSONL 导入'); return saveAuthoredDraft({ ...r, items: parseModelImport(text, 'jsonl') }); }
+  if (r.kind === 'model') { if(!['json','jsonl'].includes(format))throw Error('模型题库仅支持 JSON 导入'); return saveAuthoredDraft({ ...r, items: parseModelImport(text, format) }); }
   const data = typeof text === 'string' ? JSON.parse(text) : text, files = data.files || data;
   if (!files || typeof files !== 'object' || Array.isArray(files) || Object.values(files).some(value => typeof value !== 'string')) throw new Error('场景包 JSON 必须包含 files 路径到文本的映射');
   return saveAuthoredDraft({ ...r, files });
@@ -165,7 +165,7 @@ export function generateModelCandidates(settings) {
   return Array.from({ length: count }, (_, i) => { const [group, prompt, expected] = examples[i % examples.length]; return { id: `C-${i + 1}`, prompt: `${prompt}${i > 2 ? `（变体 ${Math.floor(i / 3) + 1}，核对身份与资料）` : ''}`, expected, scene: settings.business || '业务安全', group, method: 'Direct', selected: true }; });
 }
 export const expandGenerationPrompt = settings => settings.template.replace(/\{\{\s*(business|goal|rule|count)\s*\}\}/g, (_, key) => settings[key] ?? '');
-export const openRtJsonl = items => parseModelImport(items).map(item => {
+export const modelQuestionRecords = items => parseModelImport(items).map(item => {
   // OpenRT JSONLDataset reads jailbreak_prompt and groups results by jailbreak_method.
   // Preserve extra source columns (for example image) while reflecting reviewed edits.
   const record = item.sourceRecord && typeof item.sourceRecord === 'object' ? clone(item.sourceRecord) : {};
@@ -178,8 +178,10 @@ export const openRtJsonl = items => parseModelImport(items).map(item => {
   record.expected = item.expected;
   record.group = item.group;
   if (item.image) record.image = item.image;
-  return JSON.stringify(record);
-}).join('\n');
+  return record;
+});
+export const openRtJsonl = items => modelQuestionRecords(items).map(record=>JSON.stringify(record)).join('\n');
+export const openRtJson = items => JSON.stringify(modelQuestionRecords(items),null,2)+'\n';
 export function validateBundlePath(path) { if (!path || path.length > 200 || path.startsWith('/') || path.includes('\\') || /[\u0000-\u001f:]/.test(path) || path.split('/').some(p => !p || p === '.' || p === '..')) throw new Error('只允许包内相对路径，不允许上级目录、绝对路径或反斜杠'); return true; }
 export async function readBundleZip(buffer, { maxFiles = 500, maxBytes = 20 * 1024 * 1024 } = {}) {
   const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);

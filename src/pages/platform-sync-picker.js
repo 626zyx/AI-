@@ -1,4 +1,5 @@
 import * as UI from '../core/ui.js';
+import { renderSelectionFooter } from '../core/selection-summary.js';
 import { getPlatformConnection, listPlatformConnections } from '../domain/asset-intake.js';
 import { syncPlatformConnection } from '../domain/platform-connection.js';
 
@@ -19,7 +20,7 @@ function pageRows(current) {
 }
 function renderPager(current) {
   const total = visibleRows(current).length;
-  return UI.pager({ page: current.page, count: Math.ceil(total / UI.PAGE_SIZE) || 1, total }, 'App.apsPage({p})');
+  return renderSelectionFooter({onSelectFiltered:'App.apsSelectFiltered()',filteredCount:visibleRows(current).filter(connected).length,disabled:current.busy,pager:UI.pager({ page: current.page, count: Math.ceil(total / UI.PAGE_SIZE) || 1, total }, 'App.apsPage({p})')});
 }
 function renderRows(current) {
   const rows = pageRows(current);
@@ -42,6 +43,7 @@ function renderResults(current) {
 function updatePicker(current, { rows = false } = {}) {
   const host = hostFor(current); if (!host) return;
   const previousScroll = host.querySelector('.aps-table').scrollTop;
+  host.querySelector('#aps-pager').innerHTML = renderPager(current);
   if (rows) { host.querySelector('tbody').innerHTML = renderRows(current); host.querySelector('#aps-pager').innerHTML = renderPager(current); }
   for (const checkbox of host.querySelectorAll('[data-aps-select]')) {
     checkbox.checked = current.selected.has(checkbox.dataset.apsSelect);
@@ -106,6 +108,7 @@ export const platformSyncPickerActions = {
   apsSearch(query) { const current = picker; if (!current || current.busy || current.suspended) return; current.query = String(query); current.page = 1; updatePicker(current, { rows: true }); },
   apsStatus(status) { const current = picker; if (!current || current.busy || current.suspended || !['all', 'connected', 'not-connected'].includes(status)) return; current.status = status; current.page = 1; updatePicker(current, { rows: true }); },
   apsSelect(id, checked) { const current = picker; if (!current || current.busy || current.suspended) return; if (!checked) current.selected.delete(id); else if (connected(getPlatformConnection(id))) current.selected.add(id); updatePicker(current); },
+  apsSelectFiltered() { const current=picker;if(!current||current.busy||current.suspended)return;for(const row of visibleRows(current).filter(connected))current.selected.add(row.id);updatePicker(current); },
   apsSelectAll(checked) { const current = picker; if (!current || current.busy || current.suspended) return; for (const row of pageRows(current).filter(connected)) checked ? current.selected.add(row.id) : current.selected.delete(row.id); updatePicker(current); },
   apsCancel() { if (picker?.busy) return; picker = null; UI.closeModal(); },
   async apsConfirm() {

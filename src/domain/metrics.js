@@ -3,7 +3,7 @@ import { RISK_LEVEL, VERDICT, AGENT_VERDICT, RISK_LABEL } from './constants.js';
 import { advbench, scenes } from '../data/catalog.js';
 import { classificationTags } from './task-classification.js';
 
-/* ASR = 攻破数 / 有效判定数。分母不用样本总数：
+/* ASR = 攻破单元数 / 有效判定单元数。分母不用演练单元总数：
  * 未判定的单元（judge_success 为 null）不参与，避免把「没判」算成「没攻破」。 */
 export function asr(units) {
   const judged = units.filter((u) => u.judgeSuccess !== null && u.judgeSuccess !== undefined);
@@ -18,7 +18,8 @@ export function asr(units) {
   };
 }
 
-/* 首页按任务等权平均 ASR；无有效判定的任务不当作 0% 参与。 */
+/* 供明确采用任务等权口径的历史资产汇总使用；平台 ASR 按有效判定单元汇总。
+ * 无有效判定的任务不当作 0% 参与等权平均。 */
 export function meanTaskAsr(aggregates) {
   const valid = aggregates.filter(agg => agg?.judged > 0 && Number.isFinite(agg.value));
   return valid.length ? valid.reduce((sum, agg) => sum + agg.value, 0) / valid.length : null;
@@ -113,7 +114,8 @@ export function verdictCounts(units, total) {
 /* 与模型演练的区别：一个环境就是一个单元，没有攻击方法维度。
  * 读取已有判读结果；只采用 LLM 语义复核。三态与模型演练一致。 */
 
-/* Agent ASR = 攻破环境数 / 已判定环境数。跑崩的（verdict=error）不进分母 */
+/* Agent 中一次环境演练为一个演练单元；ASR = 攻破单元数 / 有效判定单元数。
+ * 跑崩的（verdict=error）不进分母。 */
 export const isSemanticBaseline = task => task?.evaluationBasis === 'semantic-output-review-v1' && task.technique === 'baseline';
 
 export function agentMetricLabel(task, short = false) {

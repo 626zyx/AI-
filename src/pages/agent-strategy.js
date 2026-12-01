@@ -178,13 +178,9 @@ export const actions = {
     const s = store.getAgentStrategy(id);
     if (!s) return;
     const method = store.agentMethodOf(s.methodId);
-    const body = detailContent(detailBlock('策略基础信息', detailFields([
-      ['策略名称', s.name], ['策略描述', s.desc], ['版本', s.source === 'system' ? '系统' : releaseLabel(s.version)], ['状态', store.AG_STRATEGY_STATUS[s.status]],
-      [s.status === 'published' ? '发布时间' : '更新时间', s.updatedAt],
-    ])) + detailBlock('详细配置信息', detailFields([
-      ['题库范围', store.agentStrategyBankLines(s).join('；')], ['题目数', store.agentStrategyTaskCount(s)],
-    ]) + detailTableField('攻击方法', methodConfigurationTable(method ? [{ name: method.name, params: method.params,
-      auxiliary: method.requiresRole ? [{ role: '攻击生成模型', name: store.modelName(s.attackerModelId) }] : [] }] : []))));
+    const body = detailContent(detailFields([['策略名称',s.name],['描述',s.desc]])
+      + detailTableField('攻击方法',methodConfigurationTable(method?[{name:method.name,params:method.params,auxiliary:method.requiresRole?[{role:'攻击生成模型',name:store.modelName(s.attackerModelId)}]:[]}]:[]))
+      + detailFields([['场景题库',store.agentStrategyBankLines(s).join('；')],['版本',s.source==='system'?'系统':releaseLabel(s.version)],['状态',store.AG_STRATEGY_STATUS[s.status]],['更新时间',s.updatedAt],['题目数',store.agentStrategyTaskCount(s)]]));
     const foot = `${s.source === 'system' ? '' : UI.btn('版本记录', { onclick: `App.agsVersions('${s.id}')` }) + UI.btn('创建新版本', { kind: 'primary', onclick: `App.agsNewVersion('${s.id}')` })}${UI.btn('复制', { onclick: `App.copyAgStrategy('${s.id}')` })}${s.source === 'system' ? UI.btn('删除', { kind: 'danger', onclick: `App.delAgStrategy('${s.id}')` }) : ''}${UI.btn('关闭', { onclick: 'UI.closeDrawer()' })}`;
     openConfigDetail('Agent 演练策略详情', body, foot);
   },

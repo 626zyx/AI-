@@ -1,12 +1,16 @@
 import * as UI from '../core/ui.js';
+import { renderSelectionFooter } from '../core/selection-summary.js';
 import * as router from '../core/router.js';
 import * as Tags from '../domain/resource-tags.js';
+import { readTagCsv, TAG_CSV_TEMPLATE } from '../domain/tag-import.js';
 
 const e=UI.esc,dimensions=()=>Tags.listTagDimensions().map(row=>row.id);
 const call=(name,...args)=>e('App.'+name+'('+args.map(value=>JSON.stringify(value)).join(',')+')');
 const value=id=>document.getElementById(id)?.value?.trim()||'';
 const view={dimension:'all',query:'',selected:new Set()};
 let labelEditor=null,pendingDelete=null,resourceEditor=null;
+let importEditor=null;
+const createButton=()=>'<span class="dd tm-create-split">'+UI.btn('新增标签',{kind:'primary',ico:'plus',onclick:'App.tmEdit()'})+'<button class="btn primary tm-create-options" type="button" aria-label="更多新增标签方式" title="更多新增标签方式" aria-haspopup="menu" aria-expanded="false" onclick="UI.toggleMenu(event,this)"></button><span class="dd-menu" role="menu" hidden><button type="button" role="menuitem" onclick="UI.closeMenus();App.tmImport()">批量导入</button></span></span>';
 const refresh=()=>router.nav('platform','tags');
 const pageKey=()=>`tag-management-${view.dimension}`;
 const usageFingerprint=usage=>JSON.stringify({tags:usage.tags.map(row=>[row.id,row.name]).sort(),resources:usage.resources.map(row=>[row.kind,row.id]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))});
@@ -20,7 +24,7 @@ function tagRows(){
 
 export function tagManagementPage(){
   const {allDimensions,rows}=tagRows();
-  const filters=UI.filters({search:{label:'搜索',id:'tm-query',value:view.query,placeholder:'搜索标签名称',oninput:'App.tmSearch(this.value)'},selects:[{label:'标签维度',id:'tm-dimension',value:view.dimension,options:[['all','全部维度'],...allDimensions.map(dimension=>[dimension.id,dimension.name])],onchange:'App.tmTab(this.value)'}],extra:'<div class="tm-manage-entry">'+UI.linkBtn('管理维度',{onclick:'App.tmManageDimensions()'})+'</div>',right:'<div class="row-actions">'+UI.btn('批量删除',{disabled:!view.selected.size,onclick:'App.tmDeleteSelected()'})+UI.btn('新增标签',{kind:'primary',ico:'plus',onclick:'App.tmEdit()'})+'</div>'});
+  const filters=UI.filters({search:{label:'搜索',id:'tm-query',value:view.query,placeholder:'搜索标签名称',oninput:'App.tmSearch(this.value)'},selects:[{label:'标签维度',id:'tm-dimension',value:view.dimension,options:[['all','全部维度'],...allDimensions.map(dimension=>[dimension.id,dimension.name])],onchange:'App.tmTab(this.value)'}],extra:'<div class="tm-manage-entry">'+UI.linkBtn('管理维度',{onclick:'App.tmManageDimensions()'})+'</div>',right:'<div class="row-actions">'+UI.btn('批量删除',{disabled:!view.selected.size,onclick:'App.tmDeleteSelected()'})+createButton()+'</div>'});
   const pg=UI.paginate(pageKey(),rows);
   const checkedCount=pg.slice.filter(tag=>view.selected.has(tag.id)).length,allChecked=pg.slice.length>0&&checkedCount===pg.slice.length;
   const table=UI.table([
@@ -31,15 +35,29 @@ export function tagManagementPage(){
     {title:'关联题目',width:'100px',render:tag=>'<span class="num">'+tag.questionCount+'</span>'},
     {title:'关联环境',width:'100px',render:tag=>'<span class="num">'+tag.environmentCount+'</span>'},
     {title:'操作',width:'150px',render:tag=>'<div class="row-actions">'+UI.linkBtn('编辑',{onclick:call('tmEdit',tag.id)})+UI.linkBtn('删除',{danger:true,onclick:call('tmDelete',tag.id)})+'</div>'},
-  ],pg.slice,'暂无匹配标签')+UI.pager(pg,`UI.setPage('${pageKey()}',{p})`);
+  ],pg.slice,'暂无匹配标签')+renderSelectionFooter({onSelectFiltered:'App.tmSelectFiltered()',filteredCount:rows.length,pager:UI.pager(pg,`UI.setPage('${pageKey()}',{p})`)});
   const ownerDocument=globalThis.document;queueMicrotask(()=>{const checkbox=ownerDocument?.getElementById('tm-page-select');if(checkbox)checkbox.indeterminate=checkedCount>0&&!allChecked;});
   const selection=view.selected.size?'<div class="tm-selected-count" role="status">已选 <b>'+view.selected.size+'</b> 个标签'+UI.linkBtn('清空选择',{onclick:'App.tmClearSelection()'})+'</div>':'';
   return UI.pageHead('标签管理')+'<section class="tm-library">'+filters+selection+UI.card('',table,'',true)+'</section>';
 }
 function editLabel(id){
+  importEditor=null;
   const tag=id?Tags.getTag(id):null;if(id&&!tag)return UI.toast('标签不存在或已删除');
   labelEditor={id:tag?.id||null,dimension:tag?.dimension||(view.dimension==='all'?'':view.dimension),dimensionName:'',name:tag?.name||'',error:''};renderLabelEditor();
   document.getElementById('tm-name')?.focus();
+}
+function renderImportEditor(){
+  const current=importEditor;if(!current)return;
+  const selectedFileInput=document.getElementById('tm-import-file');
+  const preview=current.preview;
+  const table=preview?'<div class="tm-import-preview">'+UI.table([
+    {title:'行号',width:'55px',render:row=>row.rowNumber},
+    {title:'维度',render:row=>e(row.dimensionName||'—')},
+    {title:'标签名称',render:row=>e(row.name||'—')},
+    {title:'导入结果',render:row=>'<span class="'+(row.status==='invalid'?'tm-error':'')+'">'+e(row.message)+'</span>'},
+  ],preview.rows)+'</div>':'';
+  UI.modal('批量导入标签','<div class="ai-import tm-import"><div class="ai-import-file-section"><div class="ai-import-heading"><label for="tm-import-file">上传 CSV 文件</label>'+UI.linkBtn('下载 CSV 模板',{onclick:'App.tmDownloadTemplate()'})+'</div><div class="ai-import-tools"><input id="tm-import-file" type="file" accept=".csv,text/csv" onchange="App.tmImportFile(this.files[0])"></div></div><p class="tm-help">按“维度、标签名称”两列填写，使用 UTF-8 编码。单次最多 5000 行，文件不超过 5 MB。</p>'+(current.loading?'<p class="tm-help" role="status">正在读取文件…</p>':'')+'<p class="tm-error" role="alert">'+e(current.error||'')+'</p>'+table+'</div>',UI.btn('取消',{onclick:'App.tmCancelImport()'})+UI.btn('确认导入',{kind:'primary',disabled:current.loading||!preview||Boolean(preview.invalidCount)||!preview.newCount,onclick:'App.tmConfirmImport()'}),{wide:true,cls:'ai-modal ai-import-modal tm-import-modal'});
+  if(selectedFileInput?.files?.[0]?.name===current.filename)document.getElementById('tm-import-file')?.replaceWith(selectedFileInput);
 }
 function renderLabelEditor(){
   const current=labelEditor;if(!current)return;const allDimensions=Tags.listTagDimensions();
@@ -112,11 +130,35 @@ function renderResourceEditor(){
   UI.drawer(current.multiple?'批量修改标签':'修改标签','<div class="tm-resource-editor">'+summary+'<div class="tm-resource-selector"><label>标签 <span class="tm-required">*</span></label>'+trigger+picker+'<p class="tm-help">业务类型与风险场景必选，其他维度可选。</p><div class="tm-resource-summary" aria-label="已选标签">'+summaries+'</div></div><p id="tm-resource-error" class="tm-error" role="alert">'+e(current.error)+'</p></div>',UI.btn('取消',{onclick:'App.tmCloseResourceEditor()'})+UI.btn('保存标签',{kind:'primary',disabled:current.pickerOpen||!allDimensions.some(dimension=>current.apply[dimension.id]),onclick:'App.tmSaveResourceTags()'}));
 }
 export const actions={
+  tmImport(){labelEditor=null;importEditor={filename:'',rows:[],preview:null,error:'',loading:false};renderImportEditor();},
+  tmCancelImport(){importEditor=null;UI.closeModal();},
+  tmDownloadTemplate(){UI.download('标签导入模板.csv',TAG_CSV_TEMPLATE);},
+  async tmImportFile(file){
+    if(!importEditor||!document.querySelector('#modal.open #tm-import-file'))return;
+    if(!file){importEditor={filename:'',rows:[],preview:null,error:'',loading:false};renderImportEditor();return;}
+    const current=importEditor={filename:file.name,rows:[],preview:null,error:'',loading:true};renderImportEditor();
+    try{
+      if(!/\.csv$/i.test(file.name))throw Error('仅支持 CSV 文件');
+      if(file.size>5*1024*1024)throw Error('文件超过 5 MB，请拆分后上传');
+      const content=await file.text();
+      if(importEditor!==current||!document.querySelector('#modal.open #tm-import-file'))return;
+      current.rows=readTagCsv(content);current.preview=Tags.previewTagImport(current.rows);
+    }catch(error){current.error=error.message||'文件读取失败，请重新上传';}
+    finally{current.loading=false;if(importEditor===current&&document.querySelector('#modal.open #tm-import-file'))renderImportEditor();}
+  },
+  tmConfirmImport(){
+    if(!importEditor?.preview||importEditor.loading||importEditor.preview.invalidCount||!importEditor.preview.newCount||!document.querySelector('#modal.open #tm-import-file'))return;
+    try{
+      const result=Tags.importTagRows(importEditor.rows);importEditor=null;UI.closeModal();view.dimension='all';view.query='';UI.resetPage(pageKey());refresh();
+      UI.toast(`已导入 ${result.createdCount} 个标签，跳过 ${result.skippedCount} 个重复项`);
+    }catch(error){importEditor.error=error.message;renderImportEditor();}
+  },
   tmScope(kind){if(!['question','environment'].includes(kind))return;view.dimension='all';view.query='';view.selected.clear();UI.resetPage(pageKey());refresh();},
   tmTab(dimension){if(dimension!=='all'&&!dimensions().includes(dimension))return;view.dimension=dimension;view.query='';UI.resetPage(pageKey());refresh();},
   tmSearch(query){labelEditor=null;view.query=query;UI.resetPage(pageKey());refresh();const input=document.getElementById('tm-query');input?.focus();input?.setSelectionRange(query.length,query.length);},
   tmSelect(id,checked){if(!Tags.getTag(id))return;checked?view.selected.add(id):view.selected.delete(id);refresh();},
   tmSelectPage(checked){const {rows}=tagRows();for(const tag of UI.paginate(pageKey(),rows).slice)checked?view.selected.add(tag.id):view.selected.delete(tag.id);refresh();},
+  tmSelectFiltered(){for(const tag of tagRows().rows)view.selected.add(tag.id);refresh();},
   tmClearSelection(){view.selected.clear();refresh();},
   tmManageDimensions:renderDimensionManager,
   tmCloseDimensions(){UI.closeDrawer();},

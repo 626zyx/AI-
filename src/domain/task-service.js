@@ -109,12 +109,12 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
 
   function configurationOf(source) {
     const keys = ['objectType', 'targetId', 'targetName', 'targetAssetId', 'targetAssetVersion', 'targetSnapshot', 'targetApplicationSnapshot', 'strategyId', 'strategyName', 'judgeId', 'judgeName',
-      'guardId', 'guardName', 'guardStages', 'bankName', 'bankCount', 'concurrency', 'maxTokens',
+      'guardId', 'guardName', 'guardStages', 'guardSnapshot', 'bankName', 'bankCount', 'concurrency', 'maxTokens',
       'sceneBankId', 'sceneBankName', 'technique', 'techniqueName', 'attackerId', 'attackerName', 'taskIdSnapshot', 'targetTimeout', 'total',
-      'banks', 'guardEnabled', 'evaluationMetrics', 'maxRounds', 'stopRule', 'injectionSurfaceIds', 'requestedSurfaces',
+      'banks', 'guardConfigured', 'guardEnabled', 'evaluationMetrics', 'maxRounds', 'stopRule', 'injectionSurfaceIds', 'requestedSurfaces',
       'judgeProvenance', 'evaluationBasis', 'executionBudgetNote', 'evaluationMode', 'evalStrategy', 'evaluationProvenance', 'executionIntent',
       'targetImage', 'targetModelId', 'targetModelName', 'targetModelApi', 'targetModelSnapshot', 'exerciseMode', 'attackTemplateId', 'attackTemplateName', 'attackTemplateSnapshot',
-      'attackerModelApi', 'questionIds', 'questionSnapshots', 'sandboxValidationRequired', 'sandboxValidation', 'modelPreflightRequired', 'modelPreflight', 'evaluatorId', 'evaluatorName', 'evaluatorSnapshot', 'attackMode', 'questionSelection', 'modelQuestionSnapshots'];
+      'attackerModelApi', 'questionIds', 'questionSnapshots', 'sandboxValidationRequired', 'sandboxValidation', 'agentPreflightRequired', 'agentPreflight', 'modelPreflightRequired', 'modelPreflight', 'evaluatorId', 'evaluatorName', 'evaluatorSnapshot', 'attackMode', 'questionSelection', 'modelQuestionSnapshots'];
     const config = Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, copyTaskValue(source[key])]));
     if (source.methods) config.methods = copyTaskValue(source.methods);
     if (source.objectType !== 'agent' && !config.evaluatorSnapshot) Object.assign(config, modelEvaluatorConfiguration(config));
@@ -132,7 +132,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     const selectedUserTask = repository.get(selectedId, { includeDeleted: true });
     const selectedConfiguration = old?.configurationMode === 'selected' || (type === 'agent' && !old && !data.sourceTaskId) || (
       selectedUserTask?.configurationMode === 'selected'
-      || ['targetId', 'strategyId', 'judgeId', 'guardEnabled', 'guardStages', 'evaluatorId', 'attackMode', 'methods', 'banks'].some(key => Object.hasOwn(data, key)));
+      || ['targetId', 'strategyId', 'judgeId', 'guardConfigured', 'guardEnabled', 'guardStages', 'evaluatorId', 'attackMode', 'methods', 'banks'].some(key => Object.hasOwn(data, key)));
     const source = selectedConfiguration ? null : rawSource(selectedUserTask?.sourceTaskId || selectedId, type);
     if (!selectedConfiguration && !source) throw new Error('演练配置不可用');
     let name = String(data.name || '').trim();
@@ -142,6 +142,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     if (selectedConfiguration && type === 'model' && !modelConfiguration) throw new Error('模型配置服务不可用');
     const previousConfig = old?.configSnapshot || selectedUserTask?.configSnapshot || {};
     const nextInput = { ...previousConfig, ...data };
+    if(type==='agent'&&(old?.agentPreflightRequired||previousConfig.agentPreflightRequired))nextInput.agentPreflightRequired=true;
     if(type==='agent'&&(old?.sandboxValidationRequired||previousConfig.sandboxValidationRequired))nextInput.sandboxValidationRequired=true;
     if(type==='model'&&(old?.modelPreflightRequired||previousConfig.modelPreflightRequired))nextInput.modelPreflightRequired=true;
     let config;
@@ -170,7 +171,8 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
         const sameGuard = (nextInput.guardEnabled ?? !!nextInput.guardId) === (previousConfig.guardEnabled ?? !!previousConfig.guardId)
           && String(nextInput.guardId || '') === String(previousConfig.guardId || '')
           && JSON.stringify(nextInput.guardStages || []) === JSON.stringify(previousConfig.guardStages || []);
-        if (!sameGuard) update(['guardEnabled', 'guardId', 'guardName', 'guardStages']);
+        if (!sameGuard) update(['guardEnabled', 'guardId', 'guardName', 'guardStages', 'guardSnapshot']);
+        update(['guardConfigured']);
         update(['concurrency', 'maxTokens']);
         if(validated.modelPreflightRequired)update(['modelPreflightRequired', 'modelPreflight']);
       }
@@ -214,6 +216,8 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     delete config.classificationSnapshot;
     if (type === 'agent') {
       config.sandboxValidationRequired = true;
+      config.agentPreflightRequired = true;
+      config.agentPreflight = null;
       const obsoleteRuleMode = config.evaluationMode === 'rule';
       config.evaluationMode = 'llm'; config.evalStrategy = 'llm';
       if (obsoleteRuleMode) { config.judgeId = ''; config.judgeName = ''; }
