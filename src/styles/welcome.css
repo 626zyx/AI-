@@ -25,6 +25,13 @@
 .wb-coverage-counts{display:flex;gap:9px;font-size:11px;color:#657389;white-space:nowrap}
 .wb-coverage-counts b{color:#5b4e38;font-weight:600}
 .wb-top,.wb-main{min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1.88fr) minmax(0,1fr);gap:14px}
+/* 扫描概览复用现有首页 panel 和 kv；这里只安排其与靶标结果的位置。 */
+.wb-results-column{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;overflow:auto}
+.wb-results-column>.wb-assets-panel{flex:1 0 auto;min-height:520px}
+.wb-scan-overview{flex:none}
+.wb-scan-overview .wb-panel-b{display:block;padding:0 16px 14px}
+.wb-scan-overview .kv th,.wb-scan-overview .kv td{padding-block:7px}
+.wb-message-scroll .link-btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-panel{min-width:0;min-height:0;display:grid;grid-template-rows:44px minmax(0,1fr);background:#fff;border:0;border-radius:10px;overflow:hidden;box-shadow:none}
 .wb-panel-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;border-bottom:0}
 .wb-panel-h h2{margin:0;font-size:15px;color:#283e58;font-weight:650}

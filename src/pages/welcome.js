@@ -10,6 +10,8 @@ import { welcomeDashboard, welcomeAssetDirectory } from '../domain/welcome.js';
 import { resolveResultLevel } from '../domain/result-level-rules.js';
 import { renderLevelDefinition } from '../core/result-level-badge.js';
 import { unifiedPosture } from './welcome-posture.js';
+import { scanService } from '../domain/scan-service.js';
+import { notifications, notificationKey } from '../domain/notifications.js';
 
 const wbState = { days: 30, assetPages: { model: 1, agent: 1 } };
 const assetPageSize = 5;
@@ -37,7 +39,7 @@ function kpis(dashboard) {
 }
 
 function messagePanel() {
-  const messages = store.notifications().map(message => `<li><span>${UI.esc(message.title)}</span><time>${UI.esc(message.at)}</time></li>`).join('');
+  const messages = notifications().map(message => `<li><span>${UI.linkBtn(message.title,{onclick:UI.esc(`App.ntOpen(${JSON.stringify(notificationKey(message))})`)})}</span><time>${UI.esc(String(message.at).replace('T',' ').slice(0,16))}</time></li>`).join('');
   return `<section class="wb-messages" aria-labelledby="wb-message-heading">
     <h2 id="wb-message-heading">${icon('bell', 15)}消息提醒</h2>
     <div class="wb-message-scroll" tabindex="0" aria-label="消息列表">
@@ -67,6 +69,11 @@ function assetResultsPanel(results, dashboard) {
 function findingsPanel(dashboard) {
   return panel('演练态势', unifiedPosture(dashboard), { cls: 'wb-findings-panel wo-panel' });
 }
+function scanOverview() {
+  const stats=scanService().summary({days:wbState.days});
+  const rows=[['进行中扫描',stats.running],['已完成扫描',stats.done],['未修复漏洞',stats.open],['严重／高危漏洞',stats.severe]];
+  return panel('漏洞扫描概览',UI.kvTable(rows.map(([label,value])=>[label,`<span class="num">${value}</span>`])),{cls:'wb-scan-overview',more:`<div class="flex">${UI.linkBtn('新建扫描',{onclick:'App.scanNew()'})}${UI.linkBtn('查看漏洞',{onclick:"App.go('scan','scan-findings')"})}</div>`});
+}
 export function welcomePage() {
   const dashboard = currentDashboard();
   const listedAgents = store.listAgentTasks();
@@ -78,7 +85,7 @@ export function welcomePage() {
     days: dashboard.days, now: dashboard.to,
   });
   const results = currentAssets(resultDashboard);
-  return `<div id="welcome-root" class="wb">${UI.pageHead('首页', { actions: timeControl() })}<div class="wb-top">${kpis(dashboard)}${messagePanel()}</div><div class="wb-main">${findingsPanel(dashboard)}${assetResultsPanel(results, resultDashboard)}</div></div>`;
+  return `<div id="welcome-root" class="wb">${UI.pageHead('首页', { actions: timeControl() })}<div class="wb-top">${kpis(dashboard)}${messagePanel()}</div><div class="wb-main">${findingsPanel(dashboard)}<div class="wb-results-column">${scanOverview()}${assetResultsPanel(results, resultDashboard)}</div></div></div>`;
 }
 export function mountWelcome(host) {
   const panel = host?.querySelector('.wb-messages');

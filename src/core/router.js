@@ -3,7 +3,7 @@ import { SIDE_NAV, SUB_PARENT } from '../domain/constants.js';
 
 const routes = new Map();
 /* 无侧栏栏目的默认子页 */
-const DEFAULT_SUB = { assets: 'intake', exercise: 'tasks', agent: 'ag-tasks', strategy: 'attack', platform: 'intake' };
+const DEFAULT_SUB = { assets: 'intake', scan: 'scan-tasks', exercise: 'tasks', agent: 'ag-tasks', strategy: 'attack', platform: 'intake' };
 let current = { page: 'home', sub: 'home', param: null };
 
 export function register(page, sub, render) {
