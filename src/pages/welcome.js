@@ -21,7 +21,7 @@ const levelBadge = level => level ? renderLevelDefinition(level) : '<span class=
 const currentDashboard = () => welcomeDashboard({ modelTasks: isDemoReady() ? store.listTasks() : [], agentTasks: isDemoReady() ? store.listAgentTasks() : [], modelReports: isDemoReady() ? store.listReports() : [], agentReports: isDemoReady() ? store.listAgentReports() : [], days: wbState.days });
 
 function timeControl() {
-  return `<div class="seg wb-time-seg" role="group" aria-label="按时间范围筛选">${[[3, '近3天'], [7, '7天'], [30, '1个月']].map(([days, label]) => `<button type="button" class="${wbState.days === days ? 'active' : ''}" aria-pressed="${wbState.days === days}" onclick="App.wbRange(${days})">${label}</button>`).join('')}</div>`;
+  return `<div class="seg wb-time-seg" role="group" aria-label="按时间范围筛选">${[[7, '近7天'], [30, '近1月'], [0, '全部']].map(([days, label]) => `<button type="button" class="${wbState.days === days ? 'active' : ''}" aria-pressed="${wbState.days === days}" onclick="App.wbRange(${days})">${label}</button>`).join('')}</div>`;
 }
 
 function kpis(dashboard, posture) {
@@ -87,7 +87,7 @@ export const actions = {
     wbState.taskPages[kind] = Math.max(1, Math.floor(Number(page) || 1)); refresh();
   },
   wbRange(days) {
-    if (![3, 7, 30].includes(Number(days))) return;
+    if (![7, 30, 0].includes(Number(days))) return;
     wbState.days = Number(days); wbState.taskPages = { model: 1, agent: 1 }; refresh();
   },
 };

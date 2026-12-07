@@ -230,16 +230,16 @@ export function welcomeAssetDirectory(tasks = [], assets = []) {
 /** A single current time anchors all homepage filters. Completed tasks share
  * the task-detail telemetry values and retain simulated-value provenance. */
 export function welcomeDashboard({ modelTasks = [], agentTasks = [], modelReports = [], agentReports = [], days = 7, now = new Date() } = {}) {
-  const rangeDays = [3, 7, 30].includes(Number(days)) ? Number(days) : 7;
+  const rangeDays = [7, 30, 0].includes(Number(days)) ? Number(days) : 7;
   const to = Number(new Date(now));
   if (!Number.isFinite(to)) throw new TypeError('首页统计时间无效');
-  const from = to - rangeDays * DAY;
+  const from = rangeDays === 0 ? null : to - rangeDays * DAY;
   const tasks = [
     ...modelTasks.map(task => ({ ...task, kind: 'model', objectType: 'model' })),
     ...agentTasks.map(task => ({ ...task, kind: 'agent', objectType: 'agent' })),
   ].filter(task => {
     const timestamp = welcomeTaskTimestamp(task);
-    return timestamp >= from && timestamp <= to;
+    return (from === null || timestamp >= from) && timestamp <= to;
   }).sort((a, b) => welcomeTaskTimestamp(b) - welcomeTaskTimestamp(a));
   // Report lists are authoritative: a completed task alone does not prove a
   // report exists. Use its generation time, independently of the task period.
@@ -248,10 +248,10 @@ export function welcomeDashboard({ modelTasks = [], agentTasks = [], modelReport
     ...agentReports.map(report => ({ ...report, kind: 'agent' })),
   ].filter(report => {
     const timestamp = welcomeTaskTimestamp({ createdAt: report.createdAt });
-    return report.id && !report.deletedAt && timestamp >= from && timestamp <= to;
+    return report.id && !report.deletedAt && (from === null || timestamp >= from) && timestamp <= to;
   }).map(report => [`${report.kind}:${report.id}`, report])).values()];
   return {
-    days: rangeDays, from: new Date(from).toISOString(), to: new Date(to).toISOString(), tasks, reports,
+    days: rangeDays, from: from === null ? null : new Date(from).toISOString(), to: new Date(to).toISOString(), tasks, reports,
     counts: Object.fromEntries(['total', 'running', 'done', 'draft', 'error', 'stopped']
       .map(status => [status, status === 'total' ? tasks.length : tasks.filter(task => task.status === status).length])),
     assets: welcomeAssetResults(tasks),
