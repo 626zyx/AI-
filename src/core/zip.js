@@ -20,7 +20,7 @@ function crc32(bytes) {
 }
 
 /* 文件名一律 UTF-8，置通用位标志第 11 位，中文文件名在解压工具里不乱码 */
-function buildZip(entries) {
+export function buildZip(entries) {
   const enc = new TextEncoder();
   const parts = [];
   const central = [];

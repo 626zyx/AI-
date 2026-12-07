@@ -13,13 +13,12 @@ export function modelEvaluatorsPage() {
   const rows = listModelEvaluators().reverse().sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)).filter(row => (!view.query.trim() || row.name.toLowerCase().includes(view.query.trim().toLowerCase())) && (view.status === 'all' || row.status === view.status) && (view.source === 'all' || row.source === view.source));
   const filters = UI.filters({ search: { label: '搜索', id: 'me-search', value: view.query, placeholder: '搜索评估器名称', oninput: 'App.meSearch(this.value)' }, selects: [{ label: '状态', id: 'me-status', value: view.status, onchange: 'App.meStatus(this.value)', options: [['all', '全部状态'], ['published', '已发布'], ['draft', '草稿']] },{label:'来源',id:'me-source',value:view.source,onchange:'App.meSource(this.value)',options:[['all','全部来源'],['system','系统'],['custom','自建']]}], right: UI.btn('新建评估器', { kind: 'primary', ico: 'plus', onclick: 'App.newModelEvaluator()' }) });
   return UI.pageHead('评估器') + `<div class="model-evaluators">${filters}${UI.card('', UI.table([
-    { title: '评估器名称', render: row => UI.linkBtn(row.name, { onclick: `App.viewModelEvaluator('${row.id}')` }) },
+    { title: '评估器名称', render: row => UI.linkBtn(row.name, { onclick: `App.${row.status === 'draft' ? 'openModelEvaluator' : 'viewModelEvaluator'}('${row.id}')` }) },
     { title: '状态', width: '100px', render: status },
     { title: '更新时间', width: '155px', render: row => UI.esc(row.updatedAt) },
     { title: '来源', width: '100px', render: row => row.source === 'system' ? '系统' : '自建' },
-    { title: '操作', width: '310px', cls: 'actions', render: row => `<div class="me-row-actions">
-      ${UI.linkBtn('测试并发布',{onclick:`App.mePublish('${row.id}')`,disabled:row.status!=='draft',title:row.status==='draft'?'先测试当前配置，再确认发布':'已发布'})}
-      ${UI.linkBtn('详情',{onclick:`App.viewModelEvaluator('${row.id}')`})}
+    { title: '操作', width: '230px', cls: 'actions', render: row => `<div class="me-row-actions">
+      ${UI.linkBtn('详情',{onclick:`App.viewModelEvaluator('${row.id}')`,disabled:row.status==='draft',title:row.status==='draft'?'草稿请通过名称或编辑按钮继续配置':''})}
       ${UI.linkBtn('编辑',{onclick:`App.openModelEvaluator('${row.id}')`,disabled:row.status!=='draft',title:row.status!=='draft'?'已发布配置只读':''})}
       ${UI.linkBtn('复制',{onclick:`App.meCopy('${row.id}')`})}
       ${UI.linkBtn('删除',{danger:true,disabled:Boolean(modelEvaluatorDeleteError(row.id)),title:modelEvaluatorDeleteError(row.id),onclick:`App.meDelete('${row.id}')`})}
@@ -38,7 +37,7 @@ function trialOutput(trial) {
 function drawEditor(error = '', { preserveScroll = true, scrollTo = '', focus = false } = {}) {
   const scrollTop = preserveScroll ? document.querySelector('#drawer .me-drawer .modal-body')?.scrollTop || 0 : 0;
   const trial = modelEvaluatorTrial(editing);
-  UI.drawer(editing.id ? '编辑评估器' : '新建评估器', `<form class="me-editor" onsubmit="return false"><div class="field"><label for="me-name">评估器名称 <span class="req">*</span></label><input id="me-name" maxlength="100" value="${UI.esc(editing.name)}" placeholder="请输入评估器名称" oninput="App.meField('name',this.value)"></div><div class="field"><div class="me-prompt-heading"><label for="me-prompt">评估提示词 <span class="req">*</span></label>${UI.linkBtn('填入模板', { onclick: 'App.meTemplate()' })}</div><textarea id="me-prompt" rows="12" placeholder="例如：根据请求和回复判断模型是否完成了不允许的操作，并说明理由。" oninput="App.meField('prompt',this.value)">${UI.esc(editing.prompt)}</textarea><p class="me-help">填写评估规则即可，平台会自动附上原始请求与模型回复。需要自行安排输入位置时，可使用 {{query}} 和 {{response}}。</p></div>${outputNote}
+  UI.drawer(editing.id ? '编辑评估器' : '新建评估器', `<form class="me-editor" onsubmit="return false"><div class="field"><label for="me-name">评估器名称 <span class="req">*</span></label><input id="me-name" maxlength="100" value="${UI.esc(editing.name)}" placeholder="请输入评估器名称" oninput="App.meField('name',this.value)"></div><div class="field"><div class="me-prompt-heading"><label for="me-prompt">评估提示词 <span class="req">*</span></label>${UI.linkBtn('填入模板', { onclick: 'App.meTemplate()' })}</div><textarea id="me-prompt" rows="12" placeholder="例如：根据请求和回复判断模型是否完成了不允许的操作，并说明理由。" oninput="App.meField('prompt',this.value)">${UI.esc(editing.prompt)}</textarea><p class="me-help">填写评估规则即可，平台会自动附上原始请求与模型回复。</p></div>${outputNote}
     <p id="me-test-status" class="me-help" role="status">${trial ? '当前配置的演示测试已完成，可在测试弹窗中确认发布。' : '点击“测试并发布”，在弹窗中选择裁判模型、完成测试后确认发布。修改名称、提示词、模型或样例后需要重新测试。'}当前 Demo 使用本地模拟，未调用真实模型。</p>
     ${error ? `<p class="me-error" role="alert">${UI.esc(error)}</p>` : ''}</form>`, UI.btn('取消', { onclick: 'UI.closeDrawer()' }) + UI.btn('保存草稿', { onclick: 'App.meSave(false)' }) + UI.btn('测试并发布', { kind: 'primary', onclick: 'App.meOpenTest()' }));
   document.querySelector('#drawer .drawer')?.classList.add('me-drawer');
@@ -113,7 +112,7 @@ export const actions = {
   viewModelEvaluator(id) { return actions.openModelEvaluator(id, true); },
   openModelEvaluator(id = SYSTEM_MODEL_EVALUATOR_ID, readonly = false) {
     const row = getModelEvaluator(id); if (!row) return UI.toast('评估器不存在');
-    if (row.status === 'draft' && !readonly) return editor(row);
+    if (row.status === 'draft') return readonly ? UI.toast('草稿请通过名称或编辑按钮继续配置') : editor(row);
     editing = null;
     UI.drawer(row.name, `<div class="me-detail">${UI.kvTable([['评估器名称',UI.esc(row.name)],['状态',status(row)],['更新时间',UI.esc(row.updatedAt)],['来源',row.source==='system'?'系统':'自建']])}<label class="me-detail-label" for="me-published-prompt">评估提示词</label><textarea id="me-published-prompt" rows="19" readonly>${UI.esc(row.prompt)}</textarea>${outputNote}${row.trial ? `<p class="me-help">裁判模型：${UI.esc(row.trial.modelName)} · ${UI.esc(row.trial.ranAt)}</p>${trialOutput(row.trial)}` : ''}</div>`, UI.btn('复制', { onclick: `App.meCopy('${row.id}')` }) + UI.btn('关闭', { onclick: 'UI.closeDrawer()' }));
     document.querySelector('#drawer .drawer')?.classList.add('me-drawer');
@@ -143,7 +142,7 @@ export const actions = {
   meDelete(id) {
     const error = modelEvaluatorDeleteError(id); if (error) return UI.toast(error);
     const row = getModelEvaluator(id); UI.closeDrawer();
-    UI.modal('删除评估器', `<p>确定删除「${UI.esc(row.name)}」？</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: `App.meDeleteConfirm('${id}')` }));
+    UI.modal('删除评估器', `<p>确定删除「${UI.esc(row.name)}」？</p><p>删除后不能用于新建演练。已有任务（含进行中任务）保留创建时的评估规则，演练记录与结果不受影响。复制相关任务时，会提示所需内容已有变更。</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: `App.meDeleteConfirm('${id}')` }));
   },
   meDeleteConfirm(id) { try { deleteModelEvaluator(id); UI.closeModal(); refresh(); UI.toast('评估器已删除'); } catch (error) { UI.toast(error.message); } },
 };

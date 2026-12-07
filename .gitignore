@@ -1,5 +1,6 @@
 /*
 !/.gitignore
+!/.gitattributes
 !/.nojekyll
 !/index.html
 !/src/
@@ -8,6 +9,7 @@
 !/_tools/
 /_tools/*
 !/_tools/serve.py
+!/_tools/serve.ps1
 !/serve.py
 !/启动服务.bat
 !/package.json

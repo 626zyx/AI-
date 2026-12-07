@@ -19,15 +19,6 @@ const percent = value => value == null ? '—' : UI.pct(value);
 const refresh = () => router.nav('home', 'home', null, { replace: true });
 const levelBadge = level => level ? renderLevelDefinition(level) : '<span class="wb-unmapped-level">未配置等级</span>';
 const currentDashboard = () => welcomeDashboard({ modelTasks: isDemoReady() ? store.listTasks() : [], agentTasks: isDemoReady() ? store.listAgentTasks() : [], modelReports: isDemoReady() ? store.listReports() : [], agentReports: isDemoReady() ? store.listAgentReports() : [], days: wbState.days });
-function initialRadar() {
-  // Keep the familiar classification names and grid, without any result data.
-  const catalog = welcomeUnifiedPosture({ tasks: [
-    ...store.listTasks().map(task => ({ ...task, kind: 'model' })),
-    ...store.listAgentTasks().map(task => ({ ...task, kind: 'agent' })),
-  ] });
-  const labelsOnly = rows => rows.map(({ id, name }) => ({ id, name, asr: null, breach: null, judged: null, kinds: [] }));
-  return { businessSeries: labelsOnly(catalog.businessSeries), riskSeries: labelsOnly(catalog.riskSeries) };
-}
 
 function timeControl() {
   return `<div class="seg wb-time-seg" role="group" aria-label="按时间范围筛选">${[[3, '近3天'], [7, '7天'], [30, '1个月']].map(([days, label]) => `<button type="button" class="${wbState.days === days ? 'active' : ''}" aria-pressed="${wbState.days === days}" onclick="App.wbRange(${days})">${label}</button>`).join('')}</div>`;
@@ -78,7 +69,7 @@ function taskResults(dashboard) {
 export function welcomePage() {
   const dashboard = currentDashboard();
   const posture = welcomeUnifiedPosture(dashboard);
-  return `<div id="welcome-root" class="wb ${isDemoReady() ? '' : 'wb-initial'}">${UI.pageHead('首页', { actions: timeControl() })}${kpis(dashboard, posture)}${panel('演练态势', `<div class="wb-exercise-layout">${unifiedPosture(dashboard, isDemoReady() ? undefined : initialRadar())}${taskResults(dashboard)}</div>`, 'wb-findings-panel wo-panel')}</div>`;
+  return `<div id="welcome-root" class="wb ${isDemoReady() ? '' : 'wb-initial'}">${UI.pageHead('首页', { actions: timeControl() })}${kpis(dashboard, posture)}${panel('演练态势', `<div class="wb-exercise-layout">${unifiedPosture(dashboard, { placeholder: !isDemoReady() })}${taskResults(dashboard)}</div>`, 'wb-findings-panel wo-panel')}</div>`;
 }
 
 export function mountWelcome() { return () => {}; }

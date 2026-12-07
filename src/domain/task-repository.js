@@ -2,6 +2,8 @@
  * 可注入存储适配器；后端接入时替换 list/get/put，页面与投影无需了解存储细节。 */
 export const TASK_STORAGE_KEY = 'openart.tasks.v1';
 const clone = (value) => JSON.parse(JSON.stringify(value));
+const normalizeRecord = record => record.status === 'ready' ? { ...record, status: 'draft' } : record.status === 'starting' ? { ...record, status: 'running' } : record;
+// Legacy status values remain accepted only while loading old records.
 const statuses = new Set(['draft', 'ready', 'starting', 'running', 'done', 'stopped', 'error']);
 function validRecord(t) {
   const boundSource = typeof t?.sourceTaskId === 'string' && t.sourceTaskId.length > 0;
@@ -22,8 +24,9 @@ export function createTaskRepository(storage = null, key = TASK_STORAGE_KEY) {
       if (data.version !== 1 || !Array.isArray(data.tasks)) throw new Error('任务存储格式不受支持');
       if (!data.tasks.every(validRecord) || new Set(data.tasks.map(t => t.id)).size !== data.tasks.length) throw new Error('任务记录损坏或执行游标无效');
       if (data.deletedTasks !== undefined && (!Array.isArray(data.deletedTasks) || !data.deletedTasks.every(t => t && typeof t.id === 'string' && ['model','agent'].includes(t.objectType) && typeof t.deletedAt === 'string'))) throw new Error('任务删除记录损坏');
-      // Older archives may have been saved between environment preparation events.
-      records = data.tasks.map(t => t.status === 'starting' ? { ...t, status: 'running' } : t);
+      // Completed configuration is still a draft; older preparation events map
+      // to running without changing their saved configuration or progress.
+      records = data.tasks.map(normalizeRecord);
       deletedTasks = data.deletedTasks || [];
     }
   } catch (error) { loadError = new Error(`本地任务读取失败：${error.message}`); }
@@ -38,13 +41,13 @@ export function createTaskRepository(storage = null, key = TASK_STORAGE_KEY) {
   };
   const isDeleted = id => deletedTasks.some(t => t.id === id);
   return {
-    list: (type) => clone(records.filter(t => (!type || t.objectType === type) && !isDeleted(t.id))),
+    list: (type, { includeDeleted = false } = {}) => clone(records.filter(t => (!type || t.objectType === type) && (includeDeleted || !isDeleted(t.id)))),
     get: (id, { includeDeleted = false } = {}) => clone((includeDeleted || !isDeleted(id)) ? records.find(t => t.id === id) || null : null),
-    put(record) { const next = records.filter((t) => t.id !== record.id); next.push(clone(record)); persist(next); return record.id; },
+    put(record) { const next = records.filter((t) => t.id !== record.id); next.push(clone(normalizeRecord(record))); persist(next); return record.id; },
     isDeleted,
     deleted: () => clone(deletedTasks),
     softDelete(id, { objectType, deletedAt, record } = {}) {
-      const next = record ? records.filter(t => t.id !== id).concat(clone(record)) : records;
+      const next = record ? records.filter(t => t.id !== id).concat(clone(normalizeRecord(record))) : records;
       persist(next, deletedTasks.filter(t => t.id !== id).concat({ id, objectType, deletedAt }));
       return id;
     },

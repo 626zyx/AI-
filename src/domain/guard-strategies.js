@@ -1,5 +1,4 @@
 import { guardCatalog } from './guard-catalog.js';
-import { taskRepository } from './task-repository.js';
 import { qwen3GuardModel, qwen3GuardStrategy } from '../data/qwen3guard-demo.js';
 
 const copy = value => structuredClone(value);
@@ -137,7 +136,6 @@ export function guardStrategyDeleteError(id) {
   const row=loadGuardStrategies().find(row=>row.id===id);
   if(!row)return '防护策略不存在';
   if(row.builtin)return '系统防护策略不能删除';
-  if(taskRepository().list().some(task=>['starting','running'].includes(task.status)&&(task.guardId===id||task.configSnapshot?.guardId===id)))return '防护策略正在被运行中的任务使用，请在任务结束后删除';
   return '';
 }
 export function deleteGuardStrategy(id) {

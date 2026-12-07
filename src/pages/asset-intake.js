@@ -14,7 +14,7 @@ let activeTab='connection';
 export function selectIntakeTab(tab){if(TABS.some(([id])=>id===tab))activeTab=tab;}
 const FILTER={kind:'all',status:'all',sourceStatus:'all',source:'all',addressType:'all',query:''},selected=new Set();
 const CONNECTION_FILTER={query:'',state:'all'};
-const CONNECTION_STATUS={connected:['已连通','green'],disconnected:['未连通','gray'],error:['连接异常','red'],partial:['部分成功','amber']};
+const CONNECTION_STATUS={connected:['已连通','green'],disconnected:['未连通','gray'],error:['连接异常','red']};
 const STATUS={pending:['待测试','amber'],ready:['已连通','green'],failed:['连通失败','red']};
 const e=UI.esc, val=id=>document.getElementById(id)?.value?.trim()||'';
 const routeKey=()=>{const r=router.state();return [r.page,r.sub,r.param||''].join('/');};
@@ -37,9 +37,9 @@ const displayTime=value=>value?e(new Date(value).toLocaleString('zh-CN',{hour12:
 const call=(name,...args)=>e('App.'+name+'('+args.map(x=>JSON.stringify(x)).join(',')+')');
 const applicationAddress=x=>'<span class="ai-address-value" title="'+e(x.address)+'">'+e(x.address||'—')+'</span>';
 const intakeSplitButton=(label,handler,importHandler)=>'<span class="dd ai-create-split">'+UI.btn(label,{kind:'primary',ico:'plus',onclick:e(handler)})+'<button class="btn primary ai-create-options" type="button" aria-label="更多'+e(label)+'方式" title="更多'+e(label)+'方式" aria-haspopup="menu" aria-expanded="false" onclick="UI.toggleMenu(event,this)"></button><span class="dd-menu" role="menu" hidden><button type="button" role="menuitem" onclick="UI.closeMenus();'+e(importHandler)+'">批量导入</button></span></span>';
-function applicationColumns({actions:withActions=true,source=true}={}){
+function applicationColumns({actions:withActions=true,details=true,source=true}={}){
  const columns=[
-  {title:'资产 ID',width:'150px',render:x=>UI.linkBtn(x.assetId,{onclick:call('aaDetail',x.id),title:'查看资产 '+x.assetId})},
+  {title:'资产 ID',width:'150px',render:x=>details?UI.linkBtn(x.assetId,{onclick:call('aaDetail',x.id),title:'查看资产 '+x.assetId}):e(x.assetId)},
   {title:'资产名称',width:'180px',render:x=>e(x.name)},
   {title:'版本',width:'90px',render:x=>e(x.enterpriseVersion)},
   {title:'发布状态',width:'120px',render:sourceBadge},
@@ -59,7 +59,7 @@ function manualTable(){
   {label:'发布状态',id:'ai-publish-filter',value:FILTER.sourceStatus,onchange:'App.aiFilter("sourceStatus",this.value)',options:[['all','全部状态'],...[...new Set(['未发布','已发布','已下架','已停用',...Applications.listApplicationAssets().map(x=>x.sourceStatus)])].map(value=>[value,value])]},
   {label:'地址类型',id:'ai-address-type-filter',value:FILTER.addressType,onchange:'App.aiFilter("addressType",this.value)',options:[['all','全部类型'],...Applications.APPLICATION_ADDRESS_TYPES.map(x=>[x.value,x.label])]},
   {label:'来源',id:'ai-source-filter',value:FILTER.source,onchange:'App.aiFilter("source",this.value)',options:[['all','全部来源'],['manual','手动上传'],...sources]}
- ],right:'<div class="ai-filter-actions">'+UI.btn('从平台同步',{onclick:'App.aiSyncFromPlatforms()'})+'<span class="ai-upload-menu">'+intakeSplitButton('手动上传',"App.aiUpload('agent')",'App.aiImport()')+'</span></div>'});
+ ],right:'<div class="ai-filter-actions">'+UI.btn('从平台同步',{onclick:'App.aiSyncFromPlatforms()'})+'<span class="ai-upload-menu">'+intakeSplitButton('登记资产',"App.aiUpload('agent')",'App.aiImport()')+'</span></div>'});
  return '<section class="ai-asset-panel ai-manual-panel" aria-label="资产目录">'+filters+UI.card('',UI.table(applicationColumns(),pg.slice,'暂无匹配资产，可从平台同步或手动上传。')+UI.pager(pg,"UI.setPage('asset-intake',{p})"),'',true)+'</section>';
 }
 let applicationEditorId='',applicationDetailId='',platformDrawerId='',importContent='',applicationDetailParent=null;
@@ -94,11 +94,11 @@ function openApplicationEditor(id){
  applicationEditorId=id||'';applicationDetailId='';platformDrawerId='';applicationDetailParent=null;
  const field=(key,label,value,extra='')=>'<label class="field" for="aa-'+key+'"><span>'+label+'</span><input id="aa-'+key+'" value="'+e(value||'')+'" '+extra+'></label>';
  const statuses=[...new Set(['未发布','已发布','已下架','已停用',...(x?[x.sourceStatus]:[])])];
- UI.drawer(x?'编辑资产信息':'手动上传','<form class="ai-form aa-form" onsubmit="event.preventDefault();App.aaSave()"><div class="ai-form-grid">'+
+ UI.drawer(x?'编辑资产信息':'登记资产','<form class="ai-form aa-form" onsubmit="event.preventDefault();App.aaSave()"><div class="ai-form-grid">'+
   field('name','资产名称 *',x?.name,'required placeholder="例如：业务智能体1镜像"')+
   field('assetId','资产 ID',x?.assetId,'placeholder="留空自动生成" '+(x?'readonly':''))+
   field('enterpriseVersion','版本 *',x?.enterpriseVersion,'required placeholder="例如：1.0.0"')+
-  '<label class="field" for="aa-sourceStatus"><span>发布状态 *</span><select id="aa-sourceStatus">'+statuses.map(v=>'<option '+(v===(x?.sourceStatus||'未发布')?'selected':'')+'>'+e(v)+'</option>').join('')+'</select></label></div>'+
+  '<label class="field" for="aa-sourceStatus"><span>请选择发布状态 *</span><select id="aa-sourceStatus" required aria-required="true">'+statuses.map(v=>'<option '+(v===(x?.sourceStatus||'未发布')?'selected':'')+'>'+e(v)+'</option>').join('')+'</select></label></div>'+
   '<label class="field" for="aa-addressType"><span>地址类型 *</span><select id="aa-addressType" required onchange="App.aaAddressType(this.value)"><option value="">请选择地址类型</option>'+Applications.APPLICATION_ADDRESS_TYPES.map(type=>'<option value="'+type.value+'" '+(type.value===x?.addressType?'selected':'')+'>'+e(type.label)+'</option>').join('')+'</select></label>'+
   field('address','资产地址 *',x?.address,'required placeholder="'+e(addressExample(x?.addressType))+'"')+
   '<p id="aa-error" class="ai-error" role="alert"></p></form>',UI.btn('取消',{onclick:'UI.closeDrawer()'})+UI.btn('保存',{kind:'primary',onclick:'App.aaSave()'}));
@@ -128,6 +128,7 @@ function assetTable(){
  {title:'接入状态',width:'100px',render:badge},
  {title:'模型标识',render:x=>e(x.apiModel)},
  {title:'API 地址',render:x=>'<span class="ai-api-address">'+e(x.baseUrl)+'</span>'},
+ {title:'更新时间',width:'160px',render:x=>displayTime(x.updatedAt)},
  {title:'操作',width:'230px',render:x=>'<div class="row-actions">'+UI.linkBtn('测试连通',{disabled:x.busy,onclick:'App.aiValidate(\''+x.id+'\',\''+x.version+'\')'})+UI.linkBtn('编辑信息',{onclick:'App.aiEdit(\''+x.id+'\')'})+UI.linkBtn('删除',{danger:true,disabled:x.busy,onclick:'App.aiDeleteModel(\''+x.id+'\')'})+'</div>'}
  ],pageRows,'暂无模型，请点击接入模型添加 API 配置。');
  return '<section class="ai-asset-panel ai-model-panel" aria-label="模型配置">'+filters+(count?'<div class="ai-selected-count">已选 '+count+' 个模型'+UI.linkBtn('清空选择',{onclick:'App.aiClearSelection()',disabled:batchBusy})+'</div>':'')+UI.card('',table+renderSelectionFooter({onSelectFiltered:'App.aiSelectFiltered()',filteredCount:rows.length,disabled:batchBusy,pager:UI.pager(pg,"UI.setPage('asset-intake',{p})") }),'',true)+'</section>';
@@ -146,6 +147,10 @@ function connectionsPanel(){
   {title:'操作',width:'230px',render:x=>'<div class="row-actions ai-connection-actions">'+UI.linkBtn('立即同步',{onclick:call('aiSyncPlatform',x.id),disabled:x.state!=='connected',title:x.state!=='connected'?'请先恢复平台连接':''})+UI.linkBtn('资产目录',{onclick:call('aiPlatformAssets',x.id)})+UI.linkBtn('编辑连接',{onclick:call('aiConnectPlatform',x.id)})+'</div>'}
  ],rows,query||CONNECTION_FILTER.state!=='all'?'暂无匹配的资产平台，请调整搜索或连接状态。':'尚未连接资产平台，点击右上角“连接资产平台”添加连接。'),' ',true)+'</section>';
 }
+function refreshConnectionStatus(){
+ const panel=document.querySelector('#app-main .ai-connection-panel');
+ if(panel)panel.outerHTML=connectionsPanel();
+}
 function platformDetail(id){
  const x=getPlatformConnection(id);if(!x)return;
  applicationDetailId='';platformDrawerId='';applicationDetailParent=null;
@@ -158,7 +163,7 @@ function platformAssets(id){
  const connection=getPlatformConnection(id);if(!connection)return;
  applicationDetailId='';platformDrawerId=id;applicationDetailParent=null;
  const rows=Applications.listApplicationAssets({source:id}),pg=UI.paginate('platform-assets-'+id,rows);
- UI.drawer(connection.name+' · 资产目录','<div class="ai-platform-detail">'+UI.table(applicationColumns({source:false}),pg.slice,'尚未同步资产，请先点击“立即同步”。')+UI.pager(pg,'App.aiPlatformAssetPage('+JSON.stringify(id)+',{p})')+'</div>',UI.btn('关闭',{onclick:'UI.closeDrawer()'}));
+ UI.drawer(connection.name+' · 资产目录','<div class="ai-platform-detail">'+UI.table(applicationColumns({actions:false,details:false,source:false}),pg.slice,'尚未同步资产，请先点击“立即同步”。')+UI.pager(pg,'App.aiPlatformAssetPage('+JSON.stringify(id)+',{p})')+'</div>',UI.btn('关闭',{onclick:'UI.closeDrawer()'}));
  document.querySelector('#drawer .drawer')?.classList.add('ai-platform-drawer');
 }
 
@@ -214,7 +219,7 @@ export const actions={
  aiSyncFromPlatforms(){openPlatformSyncPicker({onSynced:()=>{activeTab='manual';Object.assign(FILTER,{source:'all',addressType:'all',sourceStatus:'all',query:''});UI.resetPage('asset-intake');const panel=document.querySelector('.ai-manual-panel');if(panel)panel.outerHTML=manualTable();}});},
  aiTab(tab){selectIntakeTab(tab);selected.clear();Object.assign(FILTER,{kind:'all',status:'all',sourceStatus:'all',source:'all',addressType:'all',query:''});UI.resetPage('asset-intake');refresh();},
  aiPlatformDetail:platformDetail,
- aiConnectPlatform(id){activeTab='connection';return openPlatformConnection(id,{onSaved:refresh});},
+ aiConnectPlatform(id){activeTab='connection';return openPlatformConnection(id,{onSaved:refresh,onStatusChanged:refreshConnectionStatus});},
  aiPlatformAssets:platformAssets,
  aiPlatformAssetPage(id,page){UI.setPage('platform-assets-'+id,page,{rerender:false});platformAssets(id);},
  aiSyncPlatform(id){
@@ -249,7 +254,7 @@ export const actions={
  aiDeleteAgent(id,version){
   const reason=manualAgentDeleteError(id,version);if(reason)return UI.toast(reason);
   const asset=getAsset(id,version);
-  UI.modal('删除资产配置','<p>确认删除 '+e(asset.name)+' · '+e(assetVersionLabel(asset))+'？</p>',UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('删除',{kind:'danger',onclick:"App.aiConfirmDeleteAgent('"+id+"','"+version+"')"}));
+  UI.modal('删除资产配置','<p>确认删除 '+e(asset.name)+' · '+e(assetVersionLabel(asset))+'？</p><p>删除后不能用于新建演练，历史任务的配置和结果保留。</p>',UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('删除',{kind:'danger',onclick:"App.aiConfirmDeleteAgent('"+id+"','"+version+"')"}));
  },
  aiConfirmDeleteAgent(id,version){try{deleteManualAgent(id,version);selected.delete(key({id,version}));UI.closeModal();if(detailKey===key({id,version}))UI.closeDrawer();refresh();UI.toast('已删除资产配置');}catch(error){message(error);}},
  aiChooseVersion(id,version){selectAssetVersion(id,version);refresh();},

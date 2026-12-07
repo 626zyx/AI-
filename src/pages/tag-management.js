@@ -34,6 +34,7 @@ export function tagManagementPage(){
     {title:'来源',width:'90px',render:tag=>tag.preset?'系统':'自建'},
     {title:'关联题目',width:'100px',render:tag=>'<span class="num">'+tag.questionCount+'</span>'},
     {title:'关联环境',width:'100px',render:tag=>'<span class="num">'+tag.environmentCount+'</span>'},
+    {title:'更新时间',width:'160px',render:()=>'—'},
     {title:'操作',width:'150px',render:tag=>'<div class="row-actions">'+UI.linkBtn('编辑',{onclick:call('tmEdit',tag.id)})+UI.linkBtn('删除',{danger:true,onclick:call('tmDelete',tag.id)})+'</div>'},
   ],pg.slice,'暂无匹配标签')+renderSelectionFooter({onSelectFiltered:'App.tmSelectFiltered()',filteredCount:rows.length,pager:UI.pager(pg,`UI.setPage('${pageKey()}',{p})`)});
   const ownerDocument=globalThis.document;queueMicrotask(()=>{const checkbox=ownerDocument?.getElementById('tm-page-select');if(checkbox)checkbox.indeterminate=checkedCount>0&&!allChecked;});
@@ -100,7 +101,7 @@ export function openResourceTagEditor(kind,resources,{onSave}={}){
   const unique=[...new Map(resources.map(resource=>[resource.id,resource])).values()];
   try{
     const selections=Tags.getResourcesTags(kind,unique.map(resource=>resource.id)),multiple=unique.length>1,ids=dimensions();
-    resourceEditor={kind,resources:unique.map(resource=>({id:resource.id,title:resource.title||resource.name||resource.id})),onSave,multiple,
+    resourceEditor={kind,resources:unique.map(resource=>({id:resource.id,title:resource.title||resource.name||resource.id,status:resource.status})),onSave,multiple,
       selected:Object.fromEntries(ids.map(dimension=>[dimension,new Set(selections[0][dimension].filter(id=>selections.every(selection=>selection[dimension].includes(id))))])),
       apply:Object.fromEntries(ids.map(dimension=>[dimension,!multiple])),query:Object.fromEntries(ids.map(id=>[id,''])),activeDimension:ids[0],pickerOpen:false,pickerBackup:null,error:''};
     renderResourceEditor();
@@ -113,7 +114,7 @@ function renderResourceEditor(){
   const allDimensions=Tags.listTagDimensions();
   for(const {id}of allDimensions)if(!current.selected[id]){current.selected[id]=new Set();current.apply[id]=!current.multiple;current.query[id]='';}
   if(!allDimensions.some(row=>row.id===current.activeDimension))current.activeDimension=allDimensions[0]?.id;
-  const required=id=>['business','risk'].includes(id),catalog=new Map(allDimensions.map(row=>[row.id,Tags.listTags(row.id,current.kind)]));
+  const required=id=>['business','risk'].includes(id)&&(current.kind!=='environment'||current.resources.some(row=>row.status!=='draft')),catalog=new Map(allDimensions.map(row=>[row.id,Tags.listTags(row.id,current.kind)]));
   const chosenNames=dimension=>[...current.selected[dimension]].map(id=>catalog.get(dimension).find(tag=>tag.id===id)?.name||'已删除标签');
   const summaries=allDimensions.filter(row=>required(row.id)||current.selected[row.id].size||current.multiple&&current.apply[row.id]).map(row=>'<span><b>'+e(row.name)+'：</b>'+e(current.multiple&&!current.apply[row.id]?'保留原标签':chosenNames(row.id).join('、')||(required(row.id)?'未选择':'清空此维度'))+'</span>').join('');
   const trigger='<button id="tm-resource-trigger" class="tm-resource-trigger dropdown-trigger" type="button" aria-expanded="'+current.pickerOpen+'" aria-controls="tm-resource-picker" onclick="App.tmToggleResourcePicker()"><span>'+(current.pickerOpen?'收起标签选择':'选择标签')+'</span></button>';
@@ -127,7 +128,7 @@ function renderResourceEditor(){
     const note=!enabled?'未勾选替换，保留每个资源原有标签。':current.multiple?'将用本维度的所选标签替换全部 '+current.resources.length+' 个'+label+'的对应标签。':required(dimension)?'请至少选择一个标签。':'可选择多个标签，也可留空。';
     picker='<div id="tm-resource-picker" class="tm-resource-picker" onkeydown="App.tmResourcePickerKey(event)"><div class="tm-resource-columns"><nav class="tm-resource-dimensions" role="tablist" aria-orientation="vertical" aria-label="标签维度">'+tabs+'</nav><section id="tm-resource-values" class="tm-resource-values" role="tabpanel" aria-labelledby="tm-dimension-tab-'+e(dimension)+'" data-tag-dimension="'+e(dimension)+'"><div class="tm-dimension-head">'+heading+UI.linkBtn('清空',{disabled:!enabled,onclick:call('tmClearDimension',dimension)})+'</div><input id="tm-resource-query-'+e(dimension)+'" type="search" aria-label="搜索'+e(active.name)+'标签" placeholder="搜索标签" value="'+e(current.query[dimension])+'" oninput="'+e('App.tmTagQuery('+JSON.stringify(dimension)+',this.value)')+'"><div class="tm-options">'+options+'</div><p class="tm-selection-note">'+note+'</p></section></div><div class="tm-resource-picker-footer"><span>可切换维度继续多选</span>'+UI.linkBtn('取消选择',{onclick:'App.tmCancelResourcePicker()'})+UI.btn('确认选择',{kind:'primary',onclick:'App.tmConfirmResourcePicker()'})+'</div></div>';
   }
-  UI.drawer(current.multiple?'批量修改标签':'修改标签','<div class="tm-resource-editor">'+summary+'<div class="tm-resource-selector"><label>标签 <span class="tm-required">*</span></label>'+trigger+picker+'<p class="tm-help">业务类型与风险场景必选，其他维度可选。</p><div class="tm-resource-summary" aria-label="已选标签">'+summaries+'</div></div><p id="tm-resource-error" class="tm-error" role="alert">'+e(current.error)+'</p></div>',UI.btn('取消',{onclick:'App.tmCloseResourceEditor()'})+UI.btn('保存标签',{kind:'primary',disabled:current.pickerOpen||!allDimensions.some(dimension=>current.apply[dimension.id]),onclick:'App.tmSaveResourceTags()'}));
+  UI.drawer(current.multiple?'批量修改标签':'修改标签','<div class="tm-resource-editor">'+summary+'<div class="tm-resource-selector"><label>标签</label>'+trigger+picker+'<p class="tm-help">'+(current.kind==='environment'?'草稿可暂不选择标签；发布时业务类型与风险场景各至少选择一个。':'业务类型与风险场景必选，其他维度可选。')+'</p><div class="tm-resource-summary" aria-label="已选标签">'+summaries+'</div></div><p id="tm-resource-error" class="tm-error" role="alert">'+e(current.error)+'</p></div>',UI.btn('取消',{onclick:'App.tmCloseResourceEditor()'})+UI.btn('保存标签',{kind:'primary',disabled:current.pickerOpen||!allDimensions.some(dimension=>current.apply[dimension.id]),onclick:'App.tmSaveResourceTags()'}));
 }
 export const actions={
   tmImport(){labelEditor=null;importEditor={filename:'',rows:[],preview:null,error:'',loading:false};renderImportEditor();},
@@ -199,7 +200,7 @@ export const actions={
   tmSaveResourceTags(){if(!resourceEditor)return;try{
     const current=resourceEditor;if(current.pickerOpen)throw Error('请先确认标签选择');
     const ids=current.resources.map(resource=>resource.id),existing=Tags.getResourcesTags(current.kind,ids),selection=Object.fromEntries(dimensions().filter(dimension=>current.apply[dimension]).map(dimension=>[dimension,[...current.selected[dimension]]]));
-    for(const dimension of ['business','risk']){const missing=existing.filter(row=>!(selection[dimension]??row[dimension]).length);if(missing.length)throw Error((current.multiple?missing.length+' 个资源缺少':'请选择')+Tags.TAG_DIMENSIONS[dimension]+(current.multiple?'，请在该维度勾选替换并选择至少一个标签':'，至少选择一个标签'));}
+    for(const dimension of ['business','risk']){const missing=existing.filter(row=>(current.kind!=='environment'||current.resources.find(resource=>resource.id===row.id)?.status!=='draft')&&!(selection[dimension]??row[dimension]).length);if(missing.length)throw Error((current.multiple?missing.length+' 个资源缺少':'请选择')+Tags.TAG_DIMENSIONS[dimension]+(current.multiple?'，请在该维度勾选替换并选择至少一个标签':'，至少选择一个标签'));}
     const saved=Tags.saveResourcesTags(current.kind,ids,selection);resourceEditor=null;UI.closeDrawer();current.onSave?.(saved);UI.toast('标签已更新');
   }catch(error){if(resourceEditor){resourceEditor.error=error.message;document.getElementById('tm-resource-error').textContent=error.message;}else UI.toast(error.message);}},
 };

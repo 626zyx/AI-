@@ -181,7 +181,7 @@
 .drawer-overlay:has(.ai-drawer-parent)>.ai-asset-detail-drawer{position:relative;z-index:1;isolation:isolate;box-shadow:-12px 0 32px #1c2e4933}
 .aa-form .ai-form-grid{grid-template-columns:1fr 1fr}
 .aa-form input[readonly]{background:var(--subtle);color:var(--muted)}
-.ai-model-panel .grid{min-width:700px}
+.ai-model-panel .grid{min-width:860px}
 .ai-model-panel .ai-model-name>.link-btn{max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .ai-model-panel .filters{flex-wrap:nowrap;gap:12px}
 .ai-model-panel .filter.search{flex:1 1 210px;max-width:300px;min-width:120px}
@@ -204,7 +204,3 @@
 .ai-tabs{overflow-y:hidden;flex-shrink:0}
 .pc-connection-drawer{width:min(560px,94vw)!important}
 
-.ai-manual-panel .grid th:first-child,.ai-platform-detail .grid th:first-child{position:sticky;left:0;z-index:2;background:var(--subtle)}
-.ai-manual-panel .grid td:first-child,.ai-platform-detail .grid td:first-child{position:sticky;left:0;z-index:1;background:var(--surface)}
-.ai-manual-panel .grid th:last-child,.ai-platform-detail .grid th:last-child{position:sticky;right:0;z-index:2;background:var(--subtle)}
-.ai-manual-panel .grid td:last-child,.ai-platform-detail .grid td:last-child{position:sticky;right:0;z-index:1;background:var(--surface);box-shadow:-1px 0 var(--line)}

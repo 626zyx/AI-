@@ -14,7 +14,7 @@ export function guardAuditDimensions(task, definitions = []) {
   }))})),inputRecorded:sides.input.filter(side=>Array.isArray(side.categories)).length,outputRecorded:sides.output.filter(side=>Array.isArray(side.categories)).length};
 }
 
-export function guardAuditDimensionsHTML(task, definitions = [], {compact=false} = {}) {
+export function guardAuditDimensionsHTML(task, definitions = []) {
   if(!task.guardId)return '';
   const stats=guardAuditDimensions(task,definitions);
   const note=`按每个演练单元最后一轮的审核记录统计分类命中；一个单元可命中多个维度，不能相加为拦截数。输入有 ${stats.inputRecorded} 条分类记录，输出有 ${stats.outputRecorded} 条。未执行或未返回分类显示“—”。`;
@@ -23,7 +23,7 @@ export function guardAuditDimensionsHTML(task, definitions = [], {compact=false}
     {title:'输入命中',width:'100px',render:row=>`<span class="num">${row.input??'—'}</span>`},
     {title:'输出命中',width:'100px',render:row=>`<span class="num">${row.output??'—'}</span>`},
   ],stats.rows):'<p class="rr-note">当前模型未提供可展示的审核维度结果。</p>'}`;
-  return compact?`<details class="ew-guard-dimensions" data-guard-audit-dimensions><summary>蓝队审核维度 · ${stats.count} 个单元有记录</summary>${content}</details>`:`<div data-guard-audit-dimensions><h3 class="sub-label">审核维度</h3>${content}</div>`;
+  return `<div data-guard-audit-dimensions><h3 class="sub-label">审核维度</h3>${content}</div>`;
 }
 
 export function guardAuditDimensionsMd(task, definitions = []) {

@@ -12,16 +12,16 @@ const status = row => UI.badge(row.status==='draft'?'草稿':'已发布',row.sta
 export function guardStrategyPage() {
   installStyle();const all=loadGuardStrategies();
   const rows=all.filter(row=>(!view.q||`${row.name} ${row.model}`.toLowerCase().includes(view.q.toLowerCase()))&&(view.source==='all'||(row.builtin?'system':'custom')===view.source)&&(view.status==='all'||(row.status||'published')===view.status));
-  const filters=UI.filters({search:{label:'搜索',id:'gs-search',value:view.q,placeholder:'搜索策略名称或审核模型',oninput:"App.gsFilter('q',this.value)"},selects:[
+  const filters=UI.filters({search:{label:'搜索',id:'gs-search',value:view.q,placeholder:'搜索策略名称或防护模型',oninput:"App.gsFilter('q',this.value)"},selects:[
     {label:'状态',id:'gs-status',value:view.status,options:[['all','全部状态'],['published','已发布'],['draft','草稿']],onchange:"App.gsFilter('status',this.value)"},
     {label:'来源',id:'gs-source',value:view.source,options:[['all','全部来源'],['system','系统'],['custom','自建']],onchange:"App.gsFilter('source',this.value)"}
   ],right:UI.btn('新增防护策略',{kind:'primary',ico:'plus',onclick:'App.newGuardStrategy()'})});
   return UI.pageHead('防护策略库')+filters+UI.card('',UI.pagedTable('guards',[
-    {title:'防护名称',render:row=>UI.linkBtn(row.name,{onclick:`App.openGuard('${row.id}')`})},
+    {title:'防护策略名称',render:row=>UI.linkBtn(row.name,{onclick:`App.${row.status==='draft'?'editGuardStrategy':'openGuard'}('${row.id}')`})},
     {title:'防护模型',render:row=>UI.esc(row.model||'—')},
     {title:'审核位置',render:row=>row.stages.join(' / ')},{title:'状态',render:status},
     {title:'来源',width:'80px',render:row=>row.builtin?'系统':'自建'},
-    {title:'操作',width:'185px',cls:'actions',render:row=>'<div class="row-actions">'+UI.linkBtn('详情',{onclick:`App.openGuard('${row.id}')`})+(row.status==='draft'?UI.linkBtn('编辑',{onclick:`App.editGuardStrategy('${row.id}')`}):'')+(!row.builtin?UI.linkBtn('删除',{danger:true,disabled:Boolean(guardStrategyDeleteError(row.id)),title:guardStrategyDeleteError(row.id),onclick:`App.gsDelete('${row.id}')`}):'')+'</div>'}
+    {title:'操作',width:'185px',cls:'actions',render:row=>'<div class="row-actions">'+UI.linkBtn('详情',{onclick:`App.openGuard('${row.id}')`,disabled:row.status==='draft',title:row.status==='draft'?'发布后可查看详情':''})+UI.linkBtn('编辑',{onclick:`App.editGuardStrategy('${row.id}')`,disabled:row.builtin||row.status!=='draft',title:row.builtin?'系统防护策略不可编辑':row.status!=='draft'?'已发布防护策略不可编辑':''})+UI.linkBtn('删除',{danger:true,disabled:Boolean(guardStrategyDeleteError(row.id)),title:guardStrategyDeleteError(row.id),onclick:`App.gsDelete('${row.id}')`})+'</div>'}
   ],rows,'暂无防护策略'),'',true);
 }
 function drawEditor(error='') {
@@ -41,7 +41,7 @@ function drawTest(error='') {
 function testFooter(trial) {return UI.btn('返回编辑',{onclick:'App.gsBack()'})+UI.btn('开始测试',{onclick:'App.gsRun()'})+UI.btn('确认发布',{kind:'primary',onclick:'App.gsSave(true)',disabled:trial?.state!=='passed'});}
 function invalidate(){editing.trialToken='';const foot=document.querySelector('#modal .gs-test-modal .modal-foot');if(foot)foot.innerHTML=testFooter(null);document.querySelectorAll('#modal .gs-case h3 span').forEach(el=>el.remove());}
 export const actions={
-  gsDelete(id){const error=guardStrategyDeleteError(id);if(error)return UI.toast(error);const row=loadGuardStrategies().find(row=>row.id===id);UI.modal('删除防护策略','<p>确认删除“'+UI.esc(row.name)+'”？</p>',UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('删除',{kind:'danger',onclick:`App.gsConfirmDelete('${id}')`}));},
+  gsDelete(id){const error=guardStrategyDeleteError(id);if(error)return UI.toast(error);const row=loadGuardStrategies().find(row=>row.id===id);UI.modal('删除防护策略','<p>确认删除“'+UI.esc(row.name)+'”？</p><p>删除后不能用于新建演练。已有任务（含进行中任务）保留创建时的配置，演练记录与结果不受影响。复制相关任务时，会提示所需内容已有变更。</p>',UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('删除',{kind:'danger',onclick:`App.gsConfirmDelete('${id}')`}));},
   gsConfirmDelete(id){try{deleteGuardStrategy(id);UI.closeModal();refresh();UI.toast('防护策略已删除');}catch(error){UI.toast(error.message);}},
   gsFilter(key,value){if(!(key in view))return;view[key]=value;UI.resetPage('guards');refresh();},
   newGuardStrategy(){installStyle();const mapping=guardAdapterDefaults();editing={name:'',modelId:'',stages:['输入','输出'],mapping,samples:createGuardSamples(mapping),trialToken:''};drawEditor();},

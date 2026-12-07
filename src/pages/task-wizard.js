@@ -1,3 +1,4 @@
+import { environmentTagSeed } from '../domain/environment-tags.js';
 /* 创建页集中管理配置。配置通过 store 保存，执行数据由任务服务在启动时选择。 */
 import * as UI from '../core/ui.js';
 import * as router from '../core/router.js';
@@ -28,6 +29,7 @@ const stepsOf = type => type === 'agent' ? ['任务与演练方式', '靶标与�
 const forms = new Map();
 let pendingLeave = null;
 let leavePromptOpen = false;
+let pendingTaskCopy = null;
 const routeType = route => route.page === 'agent' || route.sub?.startsWith('ag-') ? 'agent' : 'model';
 const typeOfRoute = () => routeType(router.state());
 const routes = (type) => type === 'agent'
@@ -82,6 +84,7 @@ const formFingerprint = form => JSON.stringify([
   form.agentPreflight?.fingerprint, form.agentPreflight?.state, form.agentPreflight?.checkedAt,
   form.sandboxValidation?.fingerprint, form.sandboxValidation?.state, form.sandboxValidation?.checkedAt,
   form.attackMode, form.composition, form.modelPreflight?.fingerprint, form.modelPreflight?.state, form.modelPreflight?.checkedAt,
+  form.refreshStrategySnapshot,
 ]);
 const hasUnsavedChanges = form => formFingerprint(form) !== form.savedFingerprint;
 
@@ -105,7 +108,7 @@ function configurationOf(form) {
   }
   const strategy = form.attackMode==='custom' ? { ...serializeModelComposition(form.composition), name:'自由组合' } : strategyOf(form), guard = store.guards.find(row => row.id === form.guardId);
   const snapshot = form.configurationSnapshot;
-  const savedStrategy = form.attackMode!=='custom' && snapshot?.attackMode!=='custom' && snapshot?.strategyId === form.strategyId ? snapshot : null;
+  const savedStrategy = !form.refreshStrategySnapshot && form.attackMode!=='custom' && snapshot?.attackMode!=='custom' && snapshot?.strategyId === form.strategyId ? snapshot : null;
   const sameTarget = snapshot && String(snapshot.targetId).replace(/^tgt-/, 'mdl-') === form.targetId;
   const bankCount = (strategy?.banks || []).reduce((sum, ref) => {
     const bank = store.getBank(ref.bankId);
@@ -142,6 +145,8 @@ function createForm(type, preset = {}, id = null) {
   const form = {
     type, id, name: preset.name || '', description: preset.description || preset.desc || '',
     step, visited, busy: false, error: '', nameError: '',
+    copyChanges: structuredClone(preset.copyChanges || []),
+    refreshStrategySnapshot: false,
   };
   if (type === 'agent') {
     form.targetApplicationSnapshot = config.targetApplicationSnapshot ? structuredClone(config.targetApplicationSnapshot) : null;
@@ -198,18 +203,40 @@ export function openTaskWizard(type = 'model', preset = {}) {
 export function editTaskConfig(id, type = 'model') {
   const task = taskOf(id, type);
   if (!task) return UI.toast('任务不存在');
-  if (!['draft', 'ready'].includes(task.status)) return UI.toast('任务已经启动，请复制创建新任务');
+  if (task.status !== 'draft') return UI.toast('任务已经启动，请复制创建新任务');
   const route = routes(type);
   router.nav(route.page, route.create, id, { onCommit: () => forms.set(type, createForm(type, task, id)) });
 }
+function completeTaskCopy(id, type, confirmChanges = false) {
+  const copiedId = store.copyTask(id, type, { confirmChanges }), route = routes(type);
+  pendingTaskCopy = null;
+  UI.closeMenus(); UI.closeDrawer(); UI.closeModal();
+  router.nav(route.page, route.list, copiedId);
+  UI.toast('配置已复制为独立草稿');
+  return copiedId;
+}
+function showTaskCopyChanges(id, type, preview, changedAgain = false) {
+  pendingTaskCopy = { id, type, signature: JSON.stringify(preview.changes) };
+  UI.closeMenus();
+  UI.modal('确认复制任务', `<div data-task-copy-changes><p>任务配置所需的部分内容已有变更，是否确认复制？</p>${changedAgain ? '<p class="tw-error">资源又有变化，请核对最新内容。</p>' : ''}${UI.table([
+    { title: '关联内容', render: row => UI.esc(row.name || row.id || '未命名资源') },
+    { title: '变化说明', render: row => UI.esc(row.reason) },
+  ], preview.changes)}<p class="tw-note">确认后生成草稿。已删除或不可用的内容需要重新选择，其余变更请在配置页核对，并重新验证后开始演练。</p></div>`,
+  button('取消', { onclick: 'App.cancelTaskCopy()' }) + button('确认复制', { kind: 'primary', onclick: 'App.confirmTaskCopy()' }), { wide: true });
+}
 export function copyTaskConfig(id, type = 'model') {
   try {
-    const copiedId = store.copyTask(id, type), route = routes(type);
-    UI.closeMenus();
-    UI.closeDrawer(); UI.closeModal();
-    router.nav(route.page, route.list, copiedId);
-    UI.toast('配置已复制为独立草稿');
-    return copiedId;
+    const preview = store.previewTaskCopy(id, type);
+    if (preview.hasChanges) return showTaskCopyChanges(id, type, preview);
+    return completeTaskCopy(id, type);
+  } catch (error) { UI.toast(error.message); }
+}
+function confirmTaskCopy() {
+  if (!pendingTaskCopy || !document.querySelector('#modal.open [data-task-copy-changes]')) return;
+  try {
+    const { id, type, signature } = pendingTaskCopy, preview = store.previewTaskCopy(id, type);
+    if (preview.hasChanges && signature !== JSON.stringify(preview.changes)) return showTaskCopyChanges(id, type, preview, true);
+    return completeTaskCopy(id, type, true);
   } catch (error) { UI.toast(error.message); }
 }
 
@@ -227,6 +254,7 @@ function agentFormInput(form) {
 const modelCatalog = () => ({models:store.models,strategies:store.strategies,banks:store.banks,guards:store.guards,methods:store.methods});
 function modelFormInput(form) {
   return {targetId:form.targetId,strategyId:form.attackMode==='custom'?'':form.strategyId,judgeId:form.judgeId,evaluatorId:form.evaluatorId,
+    ...(form.refreshStrategySnapshot ? { refreshStrategySnapshot: true } : {}),
     attackMode:form.attackMode,...(form.attackMode==='custom'?serializeModelComposition(form.composition):{}),
     guardConfigured:form.guardConfigured,guardEnabled:form.guardEnabled,guardId:form.guardEnabled?form.guardId:null,guardStages:form.guardEnabled?form.guardStages:[],
     concurrency:form.concurrency,maxTokens:form.maxTokens,modelPreflightRequired:true,modelPreflight:form.modelPreflight};
@@ -245,11 +273,12 @@ function validationState(form, mode = 'target') {
 }
 function validationLauncher(form, mode = 'target') {
   const { report, stale, running, passed } = validationState(form,mode);
-  const label = stale ? '配置已变更，需重新验证' : passed ? '演示验证通过' : running ? '模拟验证中…' : report?.state === 'failed' ? '验证未通过' : '尚未验证';
+  const model = form.type === 'model';
+  const label = stale ? '配置已变更，需重新验证' : passed ? (model ? '验证通过' : '演示验证通过') : running ? (model ? '验证中…' : '模拟验证中…') : report?.state === 'failed' ? '验证未通过' : '尚未验证';
   return `<div class="tw-validation-entry"><div><strong>${form.type === 'model' ? '最小单元验证' : mode==='combination' ? '最小组合测试' : '靶标运行验证'}</strong><span class="sv-status ${stale ? 'stale' : report?.state || 'idle'}" role="status">${label}</span></div>${button(running ? '查看验证进度' : report ? '查看 / 重新验证' : '开始验证', { onclick: mode==='combination'?'App.twOpenAgentPreflight()':'App.twOpenValidation()', disabled: form.busy })}</div>`;
 }
 function modelValidationPanel(form) {
-  return `<p class="tw-note">取首个已选题目和首个已选攻击方法，模拟 1 轮攻击、1 次靶标响应及 1 次裁判判定。仍检查全部依赖配置与启用的防护位置，不展开其他方法或多轮攻击，不计入正式结果；修改配置需重新验证。</p>${validationLauncher(form)}`;
+  return `<p class="tw-note">取首个已选题目和首个已选攻击方法，执行 1 轮攻击、获取 1 次靶标响应并完成 1 次裁判判定。仍检查全部依赖配置与启用的防护位置，不展开其他方法或多轮攻击，不计入正式结果；修改配置需重新验证。</p>${validationLauncher(form)}`;
 }
 function validationModalContent(form) {
   const state = validationState(form,form.validationMode);
@@ -264,7 +293,7 @@ function validationModalContent(form) {
 }
 function validationModalFooter(form) {
   const { running, report } = validationState(form,form.validationMode);
-  return button('关闭', { onclick: 'UI.closeModal()' }) + button(running ? '模拟验证中…' : report ? '重新验证' : '开始演示验证', { kind: 'primary', onclick: form.type === 'model' ? 'App.twValidateModel()' : form.validationMode==='combination' ? 'App.twValidateAgentPreflight()' : 'App.twValidateSandbox()', disabled: form.busy || running });
+  return button('关闭', { onclick: 'UI.closeModal()' }) + button(running ? (form.type === 'model' ? '验证中…' : '模拟验证中…') : report ? '重新验证' : '开始验证', { kind: 'primary', onclick: form.type === 'model' ? 'App.twValidateModel()' : form.validationMode==='combination' ? 'App.twValidateAgentPreflight()' : 'App.twValidateSandbox()', disabled: form.busy || running });
 }
 function openValidationModal(form) {
   UI.modal(form.type === 'model' ? '最小单元验证' : form.validationMode==='combination' ? '最小组合测试' : '靶标运行验证', `<div id="tw-validation-dialog" data-task-type="${form.type}">${validationModalContent(form)}</div>`, validationModalFooter(form), { wide: true, cls: 'tw-validation-modal' });
@@ -329,7 +358,7 @@ function agentTargetStep(form) {
 }
 function classifiedAgentQuestions() {
   const rows=getAgentQuestions();
-  ResourceTags.registerResourceSeeds('environment',rows.map(question=>({id:question.id,title:question.title,seeds:{business:question.business?[question.business]:[],risk:question.riskLabels.map(key=>RISK_LABEL[key]?.label||key)}})));
+  ResourceTags.registerResourceSeeds('environment',rows.map(environmentTagSeed));
   const classifications=new Map(ResourceTags.getResourcesTags('environment',rows.map(question=>question.id)).map(row=>[row.id,row]));
   return rows.map(question=>({...question,classification:classifications.get(question.id)}));
 }
@@ -488,12 +517,12 @@ function taskStartState(form) {
   const missing = sections.filter(([id]) => !guideCompletion(form,id)).map(([,label]) => label);
   if (missing.length) return { ready: false, hint: `待补齐：${missing.join('、')}` };
   if (form.type === 'agent' && !agentValidationPassed(form)) return { ready: false, hint: '请完成当前配置的最小组合测试' };
-  if (form.type === 'model' && !modelValidationPassed(form)) return { ready: false, hint: '请完成当前全部配置的最小演示验证' };
+  if (form.type === 'model' && !modelValidationPassed(form)) return { ready: false, hint: '请完成当前全部配置的最小单元验证' };
   try {
     if (form.type === 'agent') store.agentConfigurationOf(agentFormInput(form), { draft: false });
     else buildModelConfiguration(modelFormInput(form), modelCatalog());
   } catch (error) { return { ready: false, hint: error.message }; }
-  return { ready: true, hint: '配置完整，演示验证已通过' };
+  return { ready: true, hint: form.type === 'model' ? '配置完整，验证已通过' : '配置完整，演示验证已通过' };
 }
 function syncStartState(form) {
   const state = taskStartState(form), start = document.querySelector('.tw-footer-actions .primary');
@@ -516,7 +545,7 @@ function syncGuide(form) {
 function singleTaskPage(form,title,blocks,scope) {
   const startState = taskStartState(form);
   return `${UI.backBtn()}${UI.pageHead(title)}<div class="tw-root tw-single${form.type==='agent'?' tw-agent-single':''}" aria-label="${form.type==='agent'?'Agent':'模型'}任务配置"><nav class="tw-anchor-nav" aria-label="配置步骤">${blocks.map(([id,label], index)=>guideButton(form,id,label,index)).join('')}</nav>
-    <form class="tw-single-form" onsubmit="event.preventDefault();App.twStart()" novalidate aria-busy="${form.busy}"><div class="tw-content" ${form.busy?'inert':''}>${blocks.map(([id,label,body], index)=>`<section class="tw-config-section" id="tw-section-${id}" tabindex="-1" onfocusin="App.twGuideCurrent('${id}')"><h2><span class="tw-section-number">${index + 1}</span>${label}</h2>${body}</section>`).join('')}<p class="tw-error tw-save-error" id="tw-save-error" role="alert" ${form.error?'':'hidden'}>${UI.esc(form.error)}</p></div>
+    <form class="tw-single-form" onsubmit="event.preventDefault();App.twStart()" novalidate aria-busy="${form.busy}"><div class="tw-content" ${form.busy?'inert':''}>${form.copyChanges.length ? `<aside class="tw-copy-notice" data-task-copy-notice><strong>复制时检测到关联内容变更</strong><ul>${form.copyChanges.map(row => `<li>${UI.esc(row.name || row.id)}：${UI.esc(row.reason)}</li>`).join('')}</ul><p class="tw-note">请核对以下配置，补齐所需内容并重新验证。</p></aside>` : ''}${blocks.map(([id,label,body], index)=>`<section class="tw-config-section" id="tw-section-${id}" tabindex="-1" onfocusin="App.twGuideCurrent('${id}')"><h2><span class="tw-section-number">${index + 1}</span>${label}</h2>${body}</section>`).join('')}<p class="tw-error tw-save-error" id="tw-save-error" role="alert" ${form.error?'':'hidden'}>${UI.esc(form.error)}</p></div>
     <div class="tw-footer"><span class="tw-scope">${UI.esc(scope)}<small id="tw-validation-hint" class="tw-validation-hint" role="status">${UI.esc(startState.hint)}</small></span><div class="tw-footer-actions">${button('取消',{onclick:'App.twExit()',disabled:form.busy})}${button('保存草稿',{onclick:'App.twSaveDraft()',disabled:form.busy})}${button(form.busy?'正在启动…':'开始演练',{kind:'primary',onclick:'App.twStart()',disabled:form.busy||!startState.ready}).replace('<button ','<button aria-describedby="tw-validation-hint" ')}</div></div></form></div>`;
 }
 
@@ -526,7 +555,7 @@ export function taskWizardPage(cur) {
   let form = forms.get(type);
   if (cur.param) {
     const task = taskOf(cur.param, type);
-    if (!task || !['draft', 'ready'].includes(task.status)) return `${UI.backBtn()}${UI.pageHead('配置不可编辑')}<div class="empty"><strong>此任务已启动或不存在，请从任务列表复测。</strong></div>`;
+    if (!task || task.status !== 'draft') return `${UI.backBtn()}${UI.pageHead('配置不可编辑')}<div class="empty"><strong>此任务已启动或不存在，请从任务列表复测。</strong></div>`;
     if (form?.id !== cur.param) { form = createForm(type, task, task.id); forms.set(type, form); }
   }
   if (!form || (!cur.param && form.id)) { form = createForm(type); forms.set(type, form); }
@@ -561,7 +590,7 @@ function validate(form, { draft = false, through = stepsOf(form.type).length-1 }
       try { modelExecutionConfiguration(form); }
       catch (executionError) { error = executionError.message; errorStep = 2; }
     }
-    if (!error && through >= 3 && !modelValidationPassed(form)) { error = '请先完成当前全部配置的最小演示验证'; errorStep = 3; }
+    if (!error && through >= 3 && !modelValidationPassed(form)) { error = '请先完成当前全部配置的最小单元验证'; errorStep = 3; }
   }
   if (!error && !draft && form.type === 'agent') {
     const checks = [
@@ -597,8 +626,10 @@ async function persistForm(form, draft) {
     form.name = saved.name;
     form.description = saved.description || '';
     form.configurationSnapshot = structuredClone(saved.configSnapshot);
+    form.copyChanges = structuredClone(saved.copyChanges || []);
+    form.refreshStrategySnapshot = false;
     form.savedFingerprint = formFingerprint(form);
-    UI.toast(draft ? '草稿已保存到任务列表' : '任务已保存，等待开始');
+    UI.toast(draft ? '草稿已保存到任务列表' : '配置已保存为草稿');
     return true;
   } catch (error) {
     form.error = error instanceof Error ? error.message : '任务保存失败，请重试'; form.busy = false; refresh();
@@ -610,7 +641,7 @@ async function save(draft) {
   if (!await persistForm(form, draft)) return;
   const route = routes(form.type);
   forms.delete(form.type);
-  router.nav(route.page, draft ? route.list : route.detail, form.id, { replace: true });
+  router.nav(route.page, draft ? route.list : route.create, form.id, { replace: true });
 }
 
 async function startConfiguredTask(){
@@ -710,7 +741,8 @@ function renderChoicePicker() {
   return UI.table(columns,pg.slice,'没有符合条件的资源') + UI.pager(pg,'App.twPickPage({p})');
 }
 export const actions = {
-  editTaskConfig, copyTaskConfig,
+  editTaskConfig, copyTaskConfig, confirmTaskCopy,
+  cancelTaskCopy() { pendingTaskCopy = null; UI.closeModal(); },
   async twOpenSandboxIDE(){
     const form=activeForm();if(form.type!=='agent'||form.busy)return;
     const input=targetSandboxInput(form);
@@ -907,6 +939,7 @@ export const actions = {
     }
     if (key === 'evaluatorId' && value && !publishedModelEvaluators().some(row => row.id === value)) return;
     if (key === 'strategyId' && form.type === 'model' && value && !publishedStrategies().some(strategy => strategy.id === value)) return;
+    if (key === 'strategyId' && form.type === 'model') { form.refreshStrategySnapshot = true; form.modelPreflight = null; }
     if (key === 'guardId') {
       if (form.type !== 'model' || (value && !store.guards.some(guard => guard.id === value && guard.status !== 'draft'))) return;
       form.guardConfigured = true;

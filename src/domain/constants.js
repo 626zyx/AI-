@@ -1,7 +1,6 @@
 /* 领域常量：全站唯一的枚举定义。页面不自行造状态/标签映射。 */
 
 export const TASK_STATUS = {
-  ready: { label: '待开始', cls: 'draft', icon: 'stRunning' },
   running: { label: '进行中', cls: 'running', icon: 'stRunning' },
   done: { label: '已完成', cls: 'done', icon: 'stDone' },
   stopped: { label: '已终止', cls: 'stopped', icon: 'stStopped' },

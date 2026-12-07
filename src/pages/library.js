@@ -145,7 +145,7 @@ export function banksPage({ embedded = false } = {}) {
       { title: '名称', width: '200px', render: (b) => `<button class="link-btn" onclick="App.${b.userResource ? 'mbOpen' : 'openBank'}('${b.id}')">${UI.esc(b.name)}</button>` },
       { title: '来源', width: '80px', render: (b) => b.source === 'system' ? '系统' : '自建' },
       { title: '业务领域', width: '100px', render: (b) => UI.esc(b.industry) },
-      { title: '场景标签', render: (b) => UI.tagList(b.scenes.map((id) => store.sceneLabel(id))) },
+      { title: '风险场景', render: (b) => UI.tagList(b.scenes.map((id) => store.sceneLabel(id))) },
       { title: '数量', width: '80px', cls: 'num', render: (b) => `<span class="num">${b.items.length}</span>` },
       { title: '版本', width: '70px', render: b => b.userResource ? `<span class="mono">${UI.esc(b.version)}</span>` : '<span class="faint">—</span>' },
       { title: '状态', width: '85px', render: b => UI.badge(b.status === 'draft' ? '草稿' : '已发布') },
@@ -191,7 +191,7 @@ function bankBody(b) {
   const table = UI.table(
     [
       { title: '题目',width:'260px',render:i=>`<span class="ql-cell-text" style="max-width:260px">${UI.esc(i.prompt)}</span>` },
-      { title: '攻击场景', width: '30%', render: (i) => UI.badge(store.sceneLabel(i.scene), 'gray') },
+      { title: '风险场景', width: '30%', render: (i) => UI.badge(store.sceneLabel(i.scene), 'gray') },
     ],
     slice,
     '该筛选条件下暂无题目',
@@ -202,8 +202,8 @@ function bankBody(b) {
   ])) + detailBlock('题目内容', UI.filters({
       search: { label: '搜索', id: 'bd-q', value: dView.q, placeholder: '搜索题目内容', oninput: 'App.bdSearch(this.value)' },
       selects: [{
-        label: '攻击场景', id: 'bd-scene', value: dView.scene, onchange: 'App.bdScene(this.value)',
-        options: [['all', '全部场景'], ...b.scenes.map((id) => [id, store.sceneLabel(id)])],
+        label: '风险场景', id: 'bd-scene', value: dView.scene, onchange: 'App.bdScene(this.value)',
+        options: [['all', '全部风险场景'], ...b.scenes.map((id) => [id, store.sceneLabel(id)])],
       }],
     }) + table + UI.pager({ total: items.length, page: dView.page, count: pages }, 'App.bdPage({p})')));
 }

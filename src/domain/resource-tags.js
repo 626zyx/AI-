@@ -217,9 +217,10 @@ export function saveResourcesTags(kind,ids,selection){
     if(replacement[dimension].some(id=>!state.tags.some(tag=>tag.id===id&&tag.dimension===dimension)))throw Error('部分标签已删除或维度不匹配，请重新选择');
   }
   const uniqueIds=[...new Set(ids.map(resourceId))];for(const id of uniqueIds)if(!state.resources[resourceKey(kind,id)])throw Error('部分资源已移除，请刷新后重新选择');
-  for(const id of uniqueIds)Object.assign(state.resources[resourceKey(kind,id)],copy(replacement),{updatedAt:now()});
+  for(const id of uniqueIds)Object.assign(state.resources[resourceKey(kind,id)],copy(replacement),{updatedAt:now(),tagsEditedAt:now()});
   write(state);const tagsById=new Map(state.tags.map(tag=>[tag.id,tag]));return uniqueIds.map(id=>({id,...links(state,kind,id,tagsById)}));
 }
+export function getResourceTagsEditedAt(kind,id){return read().resources[resourceKey(kind,id)]?.tagsEditedAt||'';}
 export function saveResourceTags(kind,id,selection){return saveResourcesTags(kind,[id],{business:selection.business||[],risk:selection.risk||[],...selection})[0];}
 export function createTag(dimension,name,kind='question'){checkKind(kind);const state=read(),tag=addTag(state,dimension,name);write(state);return copy(tag);}
 export function renameTag(id,value,kind){

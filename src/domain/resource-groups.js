@@ -25,21 +25,33 @@ function writeState(state) {
 }
 function write(rows) { writeState({ ...readState(), groups: rows }); }
 
-/** Demo groups are editable examples. Seed once, so edits and deletions survive
- * refresh; membership remains separate from the original environment records. */
-export function ensureDemoEnvironmentGroups(resources) {
-  const state = readState(), seeds = new Map();
-  for (const row of resources) if (row.source === 'system' && row.status === 'published' && row.contentMode === 'sanitized-demo') {
-    const id = 'system-environment-' + row.bankId;
-    if (!seeds.has(id)) seeds.set(id, { id, kind: 'environment', name: row.business, source: 'custom', description: '', memberIds: [], createdAt: row.createdAt || row.updatedAt, updatedAt: row.updatedAt });
-    seeds.get(id).memberIds.push(row.id);
-  }
+/** Seed editable groups once so changes survive refresh independently of members. */
+function ensureDemoGroups(seeds) {
+  const state = readState();
   let changed = false;
   for (const [id, seed] of seeds) if (!state.initializedDemoGroups.includes(id)) {
     if (!state.groups.some(row => row.id === id)) state.groups.push(seed);
     state.initializedDemoGroups.push(id); changed = true;
   }
   if (changed) writeState(state);
+}
+export function ensureDemoEnvironmentGroups(resources) {
+  const seeds = new Map();
+  for (const row of resources) if (row.source === 'system' && row.status === 'published' && row.contentMode === 'sanitized-demo') {
+    const id = 'system-environment-' + row.bankId;
+    if (!seeds.has(id)) seeds.set(id, { id, kind: 'environment', name: row.business, source: 'custom', description: '', memberIds: [], createdAt: row.createdAt || row.updatedAt, updatedAt: row.updatedAt });
+    seeds.get(id).memberIds.push(row.id);
+  }
+  ensureDemoGroups(seeds);
+}
+export function ensureDemoQuestionGroups(resources) {
+  const seeds = new Map();
+  for (const row of resources) if (row.source === 'system' && row.status === 'published') {
+    const id = 'system-question-' + row.bankId;
+    if (!seeds.has(id)) seeds.set(id, { id, kind: 'question', name: row.bank.name, source: 'custom', description: row.bank.description || row.bank.desc || '', memberIds: [], createdAt: row.createdAt, updatedAt: row.createdAt });
+    seeds.get(id).memberIds.push(row.id);
+  }
+  ensureDemoGroups(seeds);
 }
 export function listResourceGroups(kind) {
   if (!kinds.has(kind)) throw Error('不支持的分组类型');
@@ -69,4 +81,16 @@ export function deleteResourceGroup(id) {
   const rows = read(), index = rows.findIndex(row => row.id === id);
   if (index < 0) throw Error('分组不存在或为只读系统分组');
   const [removed] = rows.splice(index, 1); write(rows); return copy(removed);
+}
+
+/** Removing a resource only removes membership; empty groups remain editable. */
+export function removeResourceGroupMembers(kind, ids) {
+  if (!kinds.has(kind)) throw Error('不支持的分组类型');
+  const removed = new Set(ids), rows = read(), changed = [];
+  for (const row of rows) if (row.kind === kind && row.memberIds.some(id => removed.has(id))) {
+    row.memberIds = row.memberIds.filter(id => !removed.has(id));
+    row.updatedAt = new Date().toISOString(); changed.push(row.id);
+  }
+  if (changed.length) write(rows);
+  return changed;
 }

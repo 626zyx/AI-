@@ -1,5 +1,6 @@
 /* 入口：装配外壳、注册路由、暴露全局 App / UI / Shell。
  * 依赖方向固定：main → pages → core → domain → data，不允许反向。 */
+import './core/reset-demo-data.js';
 import * as shell from './core/shell.js';
 import * as router from './core/router.js';
 import * as ui from './core/ui.js';
@@ -9,6 +10,7 @@ import { mountTaskConfig } from './core/task-config.js';
 import { taskWizardPage, warnOnUnsavedTask, openTaskWizard } from './pages/task-wizard.js';
 import { actions as lifecycleActions } from './pages/task-list.js';
 import { mountTaskWorkspace } from './pages/task-workspace.js';
+import { mountTaskListRefresh } from './core/task-list-refresh.js';
 import { actions as reportFormatActions, mountReportDocument } from './pages/report-format.js';
 
 import { posturePage, mountPosture, actions as postureActions } from './pages/posture.js';
@@ -169,13 +171,15 @@ let disposePage = () => {};
 router.setRenderer(() => {
   // A reload drops page-session tasks; their old detail links return to the list.
   const current=router.state();
-  if(['task-detail','report-detail'].includes(current.sub)&&!store.getTask(current.param))return router.nav('exercise',current.sub==='report-detail'?'reports':'tasks',null,{replace:true});
-  if(['ag-task-detail','ag-report-detail'].includes(current.sub)&&!store.listAgentTasks().some(t=>t.id===current.param))return router.nav('agent',current.sub==='ag-report-detail'?'ag-reports':'ag-tasks',null,{replace:true});
+  const modelTask = current.sub==='report-detail' ? store.getReportTask(current.param) : store.getTask(current.param);
+  const agentTask = current.sub==='ag-report-detail' ? store.getAgentReportTask(current.param) : store.getAgentTask(current.param);
+  if(['task-detail','report-detail'].includes(current.sub)&&!modelTask)return router.nav('exercise',current.sub==='report-detail'?'reports':'tasks',null,{replace:true});
+  if(['ag-task-detail','ag-report-detail'].includes(current.sub)&&!agentTask)return router.nav('agent',current.sub==='ag-report-detail'?'ag-reports':'ag-tasks',null,{replace:true});
   // Drafts have no workspace or report; direct links also resume their saved configuration step.
-  if(['task-detail','report-detail'].includes(current.sub)&&store.getTask(current.param)?.status==='draft')return router.nav('exercise','task-create',current.param,{replace:true});
-  if(['ag-task-detail','ag-report-detail'].includes(current.sub)&&store.getAgentTask(current.param)?.status==='draft')return router.nav('agent','ag-task-create',current.param,{replace:true});
-  if(current.sub==='report-detail'&&store.getTask(current.param)?.status!=='done')return router.nav('exercise','task-detail',current.param,{replace:true});
-  if(current.sub==='ag-report-detail'&&store.getAgentTask(current.param)?.status!=='done')return router.nav('agent','ag-task-detail',current.param,{replace:true});
+  if(['task-detail','report-detail'].includes(current.sub)&&modelTask?.status==='draft')return router.nav('exercise','task-create',current.param,{replace:true});
+  if(['ag-task-detail','ag-report-detail'].includes(current.sub)&&agentTask?.status==='draft')return router.nav('agent','ag-task-create',current.param,{replace:true});
+  if(current.sub==='report-detail'&&modelTask?.status!=='done')return router.nav('exercise','task-detail',current.param,{replace:true});
+  if(current.sub==='ag-report-detail'&&agentTask?.status!=='done')return router.nav('agent','ag-task-detail',current.param,{replace:true});
   disposePage();
   shell.render(router.state());
   const host=document.getElementById('app-main');
@@ -184,23 +188,15 @@ router.setRenderer(() => {
 });
 // The runtime outlives routes. Page subscriptions are explicitly disposed.
 const stopRuntime=store.initializeTaskRuntime();
-let pendingTaskListRefresh = false;
 const taskListActive=()=>['tasks','ag-tasks','drafts','ag-drafts'].includes(router.state().sub);
-const listInteractionActive=()=>document.querySelector('.overlay.open, .dd-menu:not([hidden])');
-const refreshTaskList=()=>{
-  const cur=router.state();
-  pendingTaskListRefresh=false;
-  if(taskListActive())router.nav(cur.page,cur.sub,cur.param,{replace:true});
-};
-store.subscribeTasks(() => {
-  if(!taskListActive())return;
-  if(listInteractionActive()){pendingTaskListRefresh=true;return;}
-  refreshTaskList();
+mountTaskListRefresh({
+  active: taskListActive,
+  subscribe: store.subscribeTasks,
+  refresh: () => {
+    const cur=router.state();
+    router.nav(cur.page,cur.sub,cur.param,{replace:true});
+  },
 });
-// Progress must not dismiss a delete confirmation or a row's open action menu.
-document.addEventListener('click',()=>queueMicrotask(()=>{
-  if(pendingTaskListRefresh&&!listInteractionActive())refreshTaskList();
-}));
 window.addEventListener('pagehide',()=>{disposePage();stopRuntime();});
 window.addEventListener('beforeunload', warnOnUnsavedTask);
 window.addEventListener('pageshow',e=>{if(e.persisted){store.initializeTaskRuntime();const cur=router.state();router.nav(cur.page,cur.sub,cur.param,{replace:true});}});

@@ -252,7 +252,7 @@ export function welcomeDashboard({ modelTasks = [], agentTasks = [], modelReport
   }).map(report => [`${report.kind}:${report.id}`, report])).values()];
   return {
     days: rangeDays, from: new Date(from).toISOString(), to: new Date(to).toISOString(), tasks, reports,
-    counts: Object.fromEntries(['total', 'running', 'done', 'draft', 'ready', 'error', 'stopped']
+    counts: Object.fromEntries(['total', 'running', 'done', 'draft', 'error', 'stopped']
       .map(status => [status, status === 'total' ? tasks.length : tasks.filter(task => task.status === status).length])),
     assets: welcomeAssetResults(tasks),
     model: groupSummary(tasks.filter(task => task.kind === 'model'), 'model'),

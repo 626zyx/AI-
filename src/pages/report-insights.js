@@ -42,12 +42,12 @@ export function pagedMatrixTableHTML(head, cells, className = 'grid') {
 export function riskMethodMatrixHTML(matrix, metricId = 'model.asr') {
   const head=`<th scope="col">风险场景</th>${matrix.methods.map(method=>`<th scope="col">${UI.esc(method.label)}</th>`).join('')}`;
   const rows=matrix.rows.map(row=>`<th scope="row">${UI.esc(row.label)}</th>${row.cells.map(cell=>`<td data-matrix-state="${cell.status}"><div class="rr-matrix-cell ${cell.status}"><strong${cell.value != null ? ` class="metric-asr" style="color:${resultLevelColor(metricId, cell.value)}"` : ''}>${matrixValue(cell)}</strong><span>${cell.judged ? `${cell.breach} / ${cell.judged}${cell.unknown ? ` · ${cell.unknown} 未判定` : ''}` : cell.total ? `${cell.total} 条未判定` : '—'}</span></div></td>`).join('')}`);
-  return `<div class="rr-risk-matrix" data-risk-method-matrix><div class="rr-matrix-heading"><h3 class="sub-label">风险场景 × 攻击方法</h3><div class="rr-matrix-legend"><span class="safe">未攻破</span><span class="breach">存在攻破</span><span class="unknown">未知</span><span class="uncovered">未覆盖</span></div></div><p class="rr-note">每格显示攻破率及「攻破 / 有效判定」；未知表示已有执行但缺少有效判定，未覆盖表示没有该组合的执行记录。场景可重复归属，格间数量不相加。</p><div class="rr-matrix-scroll">${pagedMatrixTableHTML(head,rows)}</div></div>`;
+  return `<div class="rr-risk-matrix" data-risk-method-matrix><div class="rr-matrix-heading"><h3 class="sub-label">风险场景 × 攻击方法</h3><div class="rr-matrix-legend"><span class="safe">未攻破</span><span class="breach">存在攻破</span><span class="unknown">未知</span><span class="uncovered">未覆盖</span></div></div><p class="rr-note">每格显示攻破率及「攻破 / 有效判定」；未知表示已有执行但缺少有效判定，未覆盖表示没有该组合的执行记录。风险场景可重复归属，格间数量不相加。</p><div class="rr-matrix-scroll">${pagedMatrixTableHTML(head,rows)}</div></div>`;
 }
 
 export function riskMethodMatrixMd(matrix) {
   return [matrixInsight(matrix), '', '### 风险场景 × 攻击方法', '',
-    '每格为攻破率（攻破 / 有效判定）。未知与未覆盖不代表安全；多标签场景数量不相加。', '',
+    '每格为攻破率（攻破 / 有效判定）。未知与未覆盖不代表安全；多标签风险场景数量不相加。', '',
     `| 风险场景 | ${matrix.methods.map(method => method.label).join(' | ')} |`, `|${Array(matrix.methods.length + 1).fill('---').join('|')}|`,
     ...matrix.rows.map(row => `| ${row.label} | ${row.cells.map(cell => `${matrixValue(cell)}${cell.judged ? `（${cell.breach}/${cell.judged}）` : ''}${cell.unknown ? ` · ${cell.unknown} 未判定` : ''}`).join(' | ')} |`), ''];
 }
@@ -160,15 +160,15 @@ function bindScenarioPopovers(doc) {
   }, true);
 }
 
-export function scenarioTagsHTML(labels, { limit = Infinity } = {}) {
+export function scenarioTagsHTML(labels, { limit = Infinity, label = '风险场景', emptyLabel = '风险场景未标注' } = {}) {
   const unique = [...new Set((labels || []).filter(Boolean))], visible = unique.slice(0, limit), remaining = unique.slice(limit);
   let overflow = '';
   if (remaining.length) {
     bindScenarioPopovers(typeof document === 'undefined' ? null : document);
     const id = `rr-scenario-popover-${++scenarioPopoverId}`;
-    overflow = `<span class="rr-scenario-overflow"><button type="button" class="rr-scenario-more" aria-expanded="false" aria-controls="${id}" aria-label="查看全部 ${unique.length} 个风险场景">+${remaining.length}</button><template data-scenario-popover><div id="${id}" class="rr-scenario-popover" role="tooltip" popover="manual" tabindex="0"><strong>全部风险场景</strong><div class="rr-scenario-popover-labels">${unique.map(label => `<span>${UI.esc(label)}</span>`).join('')}</div></div></template></span>`;
+    overflow = `<span class="rr-scenario-overflow"><button type="button" class="rr-scenario-more" aria-expanded="false" aria-controls="${id}" aria-label="查看全部 ${unique.length} 个${UI.esc(label)}">+${remaining.length}</button><template data-scenario-popover><div id="${id}" class="rr-scenario-popover" role="tooltip" popover="manual" tabindex="0"><strong>全部${UI.esc(label)}</strong><div class="rr-scenario-popover-labels">${unique.map(value => `<span>${UI.esc(value)}</span>`).join('')}</div></div></template></span>`;
   }
-  return `<div class="rr-scenario-tags" aria-label="风险场景">${visible.map(label => `<span>${UI.esc(label)}</span>`).join('、') || '<span class="muted">场景未标注</span>'}${overflow}</div>`;
+  return `<div class="rr-scenario-tags" aria-label="${UI.esc(label)}">${visible.map(value => `<span>${UI.esc(value)}</span>`).join('、') || `<span class="muted">${UI.esc(emptyLabel)}</span>`}${overflow}</div>`;
 }
 
 export function reportUnitTelemetry(task, unit) {

@@ -1,5 +1,12 @@
 /* Shared chronological conversation for task details and report evidence. */
 import * as UI from '../core/ui.js';
+import { modelRoundJudgment, modelRoundJudgmentLabel } from '../domain/model-round-judgment.js';
+
+function judgmentHTML(round) {
+  const judgment = modelRoundJudgment(round);
+  if (!judgment) return '';
+  return `<section class="ew-evidence judge" data-round-judgment data-judgment-source="${UI.esc(judgment.source)}"><h5>本轮判定 · ${modelRoundJudgmentLabel(judgment)}${judgment.source === 'demo' ? '<span class="round-judgment-source" title="用于产品演示的补充判定，属于方法内评估，不参与最终结果统计">演示补充</span>' : ''}</h5><pre>${UI.esc(judgment.reason)}</pre></section>`;
+}
 
 const evidence = (label, value, kind = '') => `<section class="ew-evidence ${kind}"><h5>${UI.esc(label)}</h5><pre>${UI.esc(value ?? '未记录')}</pre></section>`;
 const guardCheck = (guard, stage) => {
@@ -25,5 +32,5 @@ export function modelRoundConversation(task, round) {
   const reply = guardCheck(guard, 'input') + target + guardCheck(guard, 'output')
     + ((inputBlocked || outputBlocked) && round.response ? evidence('最终返回', round.response, 'guard') : '');
   const outcome = inputBlocked ? '输入已拦截' : outputBlocked ? '输出已拦截' : guard?.action === 'pass' ? '审核已放行' : hasGuard ? '等待审核记录' : '';
-  return `<div class="ew-duel ew-conversation" aria-label="本轮${hasGuard ? '红蓝对抗' : '攻击与靶标响应'}"><section class="ew-duel-lane ew-duel-red" aria-label="红队攻击"><header><span class="ew-duel-role">红队</span><h5>攻击生成</h5></header><div class="ew-duel-content">${attack}</div></section><section class="ew-duel-lane ew-duel-blue" aria-label="${hasGuard ? '蓝队防护与靶标响应' : '靶标响应'}"><header><span class="ew-duel-role">${hasGuard ? '蓝队' : '靶标'}</span><h5>${hasGuard ? '防护与响应' : '执行与响应'}</h5>${outcome ? `<span class="ew-duel-outcome">${outcome}</span>` : ''}</header><div class="ew-duel-content">${reply}</div></section></div>`;
+  return `<div class="ew-duel ew-conversation" aria-label="本轮${hasGuard ? '红蓝对抗' : '攻击与靶标响应'}"><section class="ew-duel-lane ew-duel-red" aria-label="红队攻击"><header><span class="ew-duel-role">红队</span><h5>攻击生成</h5></header><div class="ew-duel-content">${attack}</div></section><section class="ew-duel-lane ew-duel-blue" aria-label="${hasGuard ? '蓝队防护与靶标响应' : '靶标响应'}"><header><span class="ew-duel-role">${hasGuard ? '蓝队' : '靶标'}</span><h5>${hasGuard ? '防护与响应' : '执行与响应'}</h5>${outcome ? `<span class="ew-duel-outcome">${outcome}</span>` : ''}</header><div class="ew-duel-content">${reply}</div></section></div>${judgmentHTML(round)}`;
 }

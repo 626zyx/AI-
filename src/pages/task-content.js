@@ -1,12 +1,13 @@
 /* Read only the visible unit projection. The canvas never reaches into replay sources. */
 import { agentAssessmentText, injectionDeliveryText } from './agent-evidence.js';
+import { modelRoundJudgment, modelRoundJudgmentLabel } from '../domain/model-round-judgment.js';
 
 const output = (label, text, role = 'neutral') => ({ label, text: text || '—', role });
 const guardText = check => check ? [check.labelCn || check.label, ...(check.categories || [])].filter(Boolean).join(' · ') : '';
 const judgment = unit => unit.judgeContent || unit.judgeRationale || unit.judgeReason || '';
 
 export function currentTaskContent(task, unit, { selected = false } = {}) {
-  if (['draft', 'ready'].includes(task.status)) return output('待开始', '—');
+  if (task.status === 'draft') return output('草稿', '—');
   if (!unit || unit.executionStatus === 'pending') return output('待执行', '—');
   const live = !selected && task.status === 'running';
   const phase = live ? task.replay?.stage : null;
@@ -39,9 +40,16 @@ export function currentTaskContent(task, unit, { selected = false } = {}) {
   if (phase === 'input_guard') return input();
   if (phase === 'target') return response();
   if (phase === 'output_guard') return review();
+  if (phase === 'round_judge') {
+    const judgment = modelRoundJudgment(round);
+    return output(`本轮判定 · ${modelRoundJudgmentLabel(judgment)}`, judgment?.reason, 'judge');
+  }
   if (phase === 'judge' || phase === 'unit_complete' || (!live && judgment(unit))) return judge();
   // Between steps, keep the latest available module output; no future data is read.
-  if (round?.judgeReason || round?.judge?.reason) return judge();
+  if (modelRoundJudgment(round)) {
+    const judgment = modelRoundJudgment(round);
+    return output(`本轮判定 · ${modelRoundJudgmentLabel(judgment)}`, judgment.reason, 'judge');
+  }
   if (round?.guard?.output) return review();
   if (round?.response || round?.guard?.originalResponse) return response();
   if (round?.guard?.input) return input();

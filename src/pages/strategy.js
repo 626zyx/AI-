@@ -11,6 +11,11 @@ import { openModelQuestionSummary } from '../core/model-composer.js';
 
 /* ---------------------------------------------------------------- 攻击策略 */
 const sView = { q: '', status: 'all' };
+function attackMethodSummary(strategy) {
+  const names = strategy.methods.map(method => method.name);
+  const summary = names.slice(0, 3).join(' · ') + (names.length > 3 ? ' · …' : '');
+  return `<span class="mono text-support" title="${UI.esc(names.join(' · '))}">${UI.esc(summary || '—')}</span>`;
+}
 
 export function attackStrategyPage({ embedded = false } = {}) {
   if(store.strategies.some(row=>row.id===router.state().param)){sView.q='';sView.status='all';UI.resetPage('strategies');}
@@ -33,18 +38,17 @@ export function attackStrategyPage({ embedded = false } = {}) {
     'strategies',
     [
       { title: '策略名称', render: (s) => `<button class="link-btn" onclick="App.${s.status === 'draft' ? 'editStrategy' : 'openStrategy'}('${s.id}')">${UI.esc(s.name)}</button>` },
-      { title: '攻击方法', render: (s) => `<span class="mono text-support">${UI.esc(s.methods.map((m) => m.name).join(' · ') || '—')}</span>` },
-      { title: '攻击题目', render: (s) => `<div class="cfg-lines">${store.strategyBankLines(s).map((line) => `<div>${UI.linkBtn(line,{onclick:`App.sgQuestions('${s.id}')`})}</div>`).join('') || '—'}</div>` },
+      { title: '攻击方法', render: attackMethodSummary },
+      { title: '攻击题目', render: (s) => `<div class="cfg-lines">${store.strategyBankLines(s).map((line) => `<div>${UI.linkBtn(line.replace(/^单独选择·(\d+)道$/, '已选择$1道'),{onclick:`App.sgQuestions('${s.id}')`})}</div>`).join('') || '—'}</div>` },
       { title: '状态', width: '100px', render: (s) => UI.badge(store.STRATEGY_STATUS[s.status], s.status === 'published' ? 'blue' : 'gray') },
       { title: '更新时间', width: '150px', cls: 'num', render: (s) => UI.esc(s.updatedAt) },
       {
-        title: '操作', width: '310px', cls: 'actions',
+        title: '操作', width: '260px', cls: 'actions',
         render: (s) => `<div class="row-actions sg-row-actions" data-strategy-status="${s.status}">
           ${UI.linkBtn('发布', {onclick:`App.publishStrategy('${s.id}')`,disabled:s.status!=='draft'||Boolean(modelStrategyPublishError(s)),title:s.status!=='draft'?'已发布':modelStrategyPublishError(s)})}
-          ${UI.linkBtn('详情', {onclick:`App.openStrategy('${s.id}')`})}
           ${UI.linkBtn('编辑', {onclick:`App.editStrategy('${s.id}')`,disabled:s.status!=='draft',title:s.status!=='draft'?'已发布配置只读':''})}
           ${UI.linkBtn('复制', {onclick:`App.copyStrategy('${s.id}')`})}
-          ${UI.linkBtn('删除', {danger:true,onclick:`App.delStrategy('${s.id}')`,disabled:store.modelStrategyUsage(s.id).used,title:store.modelStrategyUsage(s.id).used?'已参与演练，不可删除':''})}
+          ${UI.linkBtn('删除', {danger:true,onclick:`App.delStrategy('${s.id}')`,disabled:Boolean(store.modelStrategyDeleteError(s.id)),title:store.modelStrategyDeleteError(s.id)})}
         </div>`,
       },
     ],
@@ -67,8 +71,8 @@ export const actions = {
   delStrategy(id) {
     const s = store.strategies.find((x) => x.id === id);
     if (!s) return;
-    if (store.modelStrategyUsage(id).used) return UI.toast('已参与演练的组合攻击策略不可删除');
-    UI.modal('删除攻击策略', `<p>确定删除「${UI.esc(s.name)}」？删除后不可再用于新建演练；尚未开始的任务需重新选择策略。</p>`,
+    const error = store.modelStrategyDeleteError(id); if (error) return UI.toast(error);
+    UI.modal('删除攻击策略', `<p>确定删除「${UI.esc(s.name)}」？删除后不可再用于新建演练；尚未开始的任务需重新选择策略。进行中的任务继续使用原配置快照，历史任务的配置和结果保留；复制相关任务时会提示配置内容已变更。</p>`,
       `${UI.btn('取消', { onclick: 'UI.closeModal()' })}${UI.btn('删除', { kind: 'danger', onclick: `App.delStrategyOk('${id}')` })}`);
   },
   delStrategyOk(id) {
@@ -87,12 +91,13 @@ export const actions = {
     const body = detailContent(detailFields([['策略名称', s.name],['描述',s.desc]])
       + detailTableField('攻击方法', methodConfigurationTable([...s.methods].sort((a,b)=>a.order-b.order)))
       + detailFields([['攻击题目',store.strategyBankLines(s).join('；')],['状态',store.STRATEGY_STATUS[s.status]],['更新时间',s.updatedAt]]));
-    const foot = UI.btn('复制', { onclick: `App.copyStrategy('${s.id}')` }) + UI.btn('删除', { kind: 'danger', disabled: store.modelStrategyUsage(s.id).used, onclick: `App.delStrategy('${s.id}')` }) + UI.btn('关闭', { onclick: 'UI.closeDrawer()' });
+    const foot = UI.btn('复制', { onclick: `App.copyStrategy('${s.id}')` }) + UI.btn('删除', { kind: 'danger', disabled: Boolean(store.modelStrategyDeleteError(s.id)), onclick: `App.delStrategy('${s.id}')` }) + UI.btn('关闭', { onclick: 'UI.closeDrawer()' });
     openConfigDetail('攻击策略详情', body, foot);
   },
   openGuard(id) {
     const g = store.guards.find((x) => x.id === id);
     if (!g) return;
+    if (g.status === 'draft') return UI.toast('草稿请点击名称或编辑按钮编辑');
     openConfigDetail('防护策略详情', detailContent(
       detailBlock('基础信息', detailFields([['防护名称', g.name], ['防护模型', g.model || '—']])
         + detailFields([['审核位置',g.stages.join(' / ')],['状态',g.status==='draft'?'草稿':'已发布'],['来源',g.builtin?'系统':'自建'],['提供方',g.provider],['说明',g.desc]]))

@@ -15,7 +15,8 @@ const latestModel = id => {
 };
 const field = (key,label,body,{required=false,wide=false}={}) => `<label class="mi-field${wide?' mi-full':''}" for="mi-${key}"><span>${e(label)}${required?' <b class="mi-required">*</b>':''}</span>${body}</label>`;
 function input(key,value,placeholder='',extra='') {
-  return `<input id="mi-${key}" value="${e(value??'')}" placeholder="${e(placeholder)}" oninput="App.miField('${key}',this.value)" ${editor?.saving?'disabled':''} ${extra}>`;
+  const required=['name','apiModel','baseUrl'].includes(key)||key==='apiKey'&&!editor?.credentialConfigured;
+  return `<input id="mi-${key}" value="${e(value??'')}" placeholder="${e(placeholder)}" oninput="App.miField('${key}',this.value)" ${required?'required aria-required="true"':''} ${editor?.saving?'disabled':''} ${extra}>`;
 }
 function maySave() { return Boolean(editor&&!editor.saving&&['name','apiModel','baseUrl'].every(key=>clean(editor.form[key]))&&(clean(editor.form.apiKey)||editor.credentialConfigured)); }
 function collect() {
@@ -50,7 +51,7 @@ function renderEditor() {
     </div><p id="mi-error" class="mi-error" role="alert">${e(editor.error)}</p>
   </form>`;
   const footer=`<div class="mi-footer-right">${UI.btn('取消',{onclick:'App.miCancel()',disabled:editor.saving})}<button id="mi-save" type="button" class="btn w-lg primary" onclick="App.miSave()" ${maySave()?'':'disabled'}>${editor.saving?'保存中…':editor.existing?'保存修改':'接入模型'}</button></div>`;
-  UI.drawer(editor.existing?'编辑模型':'接入模型',body,footer);decorateDrawer();updateControls();
+  UI.drawer(editor.existing?'编辑模型配置信息':'接入模型',body,footer);decorateDrawer();updateControls();
 }
 export function openModelIntake({id,onSaved}={}) {
   const existing=id?latestModel(id):null;

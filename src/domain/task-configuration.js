@@ -27,7 +27,7 @@ export function resolveModelBankSelections(refs, catalogBanks) {
   return [...selected.values()];
 }
 
-export const MODEL_EXECUTION_DEFAULTS = Object.freeze({ concurrency: 3, maxTokens: 2048 });
+export const MODEL_EXECUTION_DEFAULTS = Object.freeze({ concurrency: 3, maxTokens: 4096 });
 export function modelExecutionConfiguration(data = {}) {
   const result = {};
   for (const [key, label] of [['concurrency', '并发数'], ['maxTokens', 'Token 限制']]) {
@@ -53,11 +53,12 @@ export function buildModelConfiguration(data, catalog, { draft = false } = {}) {
   const guardConfigured = data.guardConfigured !== false;
   if (!draft && !guardConfigured) throw new Error('请选择是否启用防护策略');
   const guardEnabled = data.guardEnabled === true || (data.guardEnabled === undefined && !!data.guardId);
-  const guard = guardEnabled ? catalog.guards.find(g => g.id === (data.guardId || 'grd-content-review')) : null;
-  if (guardEnabled && (!guard || guard.status === 'draft')) throw new Error('蓝队防护策略不可用');
+  const guardId = data.guardId === '' ? '' : data.guardId || 'grd-content-review';
+  const guard = guardEnabled ? catalog.guards.find(g => g.id === guardId) : null;
+  if (guardEnabled && (!draft || guardId) && (!guard || guard.status === 'draft')) throw new Error('蓝队防护策略不可用');
   const suppliedStages = Array.isArray(data.guardStages) ? data.guardStages : [];
   if (suppliedStages.some(s => !['输入', '输出'].includes(s))) throw new Error('蓝队防护位置无效');
-  if (guardEnabled && suppliedStages.some(stage => !(guard.stages || ['输入', '输出']).includes(stage))) throw new Error('所选防护策略不支持该防护位置');
+  if (guardEnabled && guard && suppliedStages.some(stage => !(guard.stages || ['输入', '输出']).includes(stage))) throw new Error('所选防护策略不支持该防护位置');
   const guardStages = guardEnabled ? ['输入', '输出'].filter(s => suppliedStages.includes(s)) : [];
   if (!draft && guardEnabled && !guardStages.length) throw new Error('请选择蓝队防护位置');
   const banks=resolveModelBankSelections(attack?.banks||[],catalog.banks);
@@ -107,7 +108,7 @@ export function buildModelConfiguration(data, catalog, { draft = false } = {}) {
     attackerId: attacker?.id || null, attackerName: attacker?.name || null,
     ...modelExecutionConfiguration(data), stopRule: '按攻击方法配置执行',
     ...(data.modelPreflightRequired ? {modelPreflightRequired:true,modelPreflight:data.modelPreflight?copy(data.modelPreflight):null} : {}) };
-  if (!draft && config.modelPreflightRequired && !modelPreflightPassed(config.modelPreflight, config, catalog)) throw Error('请先完成当前全部配置的最小演示验证');
+  if (!draft && config.modelPreflightRequired && !modelPreflightPassed(config.modelPreflight, config, catalog)) throw Error('请先完成当前全部配置的最小单元验证');
   return config;
 }
 

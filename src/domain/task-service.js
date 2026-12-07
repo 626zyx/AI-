@@ -8,7 +8,7 @@ import { resolveAgentReplaySource, agentReplayEvaluationSource, projectAgentEval
 import { modelEvaluatorConfiguration, modelEvaluatorSnapshot, markModelEvaluatorUsed } from './model-evaluators.js';
 import { attachTaskClassification } from './task-classification.js';
 
-export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUnits, nowText, modelConfiguration, agentConfiguration, assertStrategyAvailable, assertTargetAvailable, captureClassification, repository: getRepository = taskRepository }) {
+export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUnits, nowText, modelConfiguration, agentConfiguration, assertStrategyAvailable, assertTargetAvailable, captureClassification, copyDependencies, captureCopyDependencies, repository: getRepository = taskRepository }) {
   const replaySources = new Map();
   const runtimeErrors = new Map();
   const taskListeners = new Set();
@@ -68,7 +68,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
   }
 
   function projectTask(record) {
-    if (!record.sourceTaskId && record.configurationMode === 'selected' && ['draft', 'ready'].includes(record.status)) {
+    if (!record.sourceTaskId && record.configurationMode === 'selected' && record.status === 'draft') {
       const executionUnits = record.objectType === 'agent' ? [] : (record.methods || []).flatMap(method => Array.from({ length: record.bankCount || 0 }, (_, index) => ({
         id: `${record.id}--planned-${method.order}-${index}`, taskId: record.id, method: method.name,
         target: '', history: [], rounds: 0, judgeSuccess: null, judgeScore: null, judgeReason: '',
@@ -103,6 +103,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
 
   function listTaskTemplates(type = 'model') {
     return (type === 'agent' ? agentTasks : modelTasks)
+      .filter(t => !t.simulated)
       .map((t) => ({ ...copyTaskValue(t), sourceTaskId: t.id, executionMode: 'replay', sourceStartedAt: t.startedAt }))
       .sort((a, b) => Number(Boolean(b.guardId)) - Number(Boolean(a.guardId)));
   }
@@ -127,7 +128,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     if (type === 'agent' && data.evaluationMode && data.evaluationMode !== 'llm') throw new Error('Agent 演练仅支持 LLM 评估');
     const repository = getRepository();
     const old = data.id ? repository.get(data.id) : null;
-    if (data.id && (!old || !['draft', 'ready'].includes(old.status))) throw new Error('只能编辑草稿或待开始任务；运行后的任务请复制复测');
+    if (data.id && (!old || old.status !== 'draft')) throw new Error('只能编辑草稿任务；运行后的任务请复制复测');
     const selectedId = data.sourceTaskId || old?.sourceTaskId || listTaskTemplates(type)[0]?.id;
     const selectedUserTask = repository.get(selectedId, { includeDeleted: true });
     const selectedConfiguration = old?.configurationMode === 'selected' || (type === 'agent' && !old && !data.sourceTaskId) || (
@@ -157,7 +158,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
         if (!sameId('judgeId')) update(['judgeId', 'judgeName']);
         if (!sameId('evaluatorId') || !previousConfig.evaluatorSnapshot) update(['evaluatorId', 'evaluatorName', 'evaluatorSnapshot']);
         const attackMode = nextInput.attackMode || 'strategy';
-        const attackChanged = attackMode !== (previousConfig.attackMode || 'strategy') || !sameId('strategyId')
+        const attackChanged = data.refreshStrategySnapshot === true || attackMode !== (previousConfig.attackMode || 'strategy') || !sameId('strategyId')
           || (attackMode === 'custom' && ['methods', 'banks', 'questionSelection'].some(key => Object.hasOwn(data,key) && JSON.stringify(data[key]) !== JSON.stringify(previousConfig[key])));
         if (attackChanged) update(['attackMode', 'questionSelection', 'modelQuestionSnapshots', 'strategyId', 'strategyName', 'banks', 'bankName', 'bankCount', 'methods', 'total', 'attackerId', 'attackerName']);
         if (!sameId('judgeId')) {
@@ -195,11 +196,20 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     const wizardStep = Number.isInteger(savedStep) ? Math.max(0, Math.min(lastStep, savedStep)) : 0;
     const savedVisited = Number.isInteger(data.wizardVisited) ? data.wizardVisited : old?.wizardVisited;
     const wizardVisited = Number.isInteger(savedVisited) ? Math.max(wizardStep, Math.min(lastStep, savedVisited)) : wizardStep;
+    const copyDependencySnapshot = captureCopyDependencies?.(config, type);
+    if (copyDependencySnapshot && old?.copyDependencySnapshot && !data.refreshStrategySnapshot
+      && config.strategyId === previousConfig.strategyId && JSON.stringify(config.banks) === JSON.stringify(previousConfig.banks)
+      && JSON.stringify(config.methods) === JSON.stringify(previousConfig.methods)) {
+      const previousEntries = new Map(old.copyDependencySnapshot.entries.map(entry => [entry.key, entry]));
+      copyDependencySnapshot.entries = copyDependencySnapshot.entries.map(entry => /^(攻击策略|策略选题|题目|题库):/.test(entry.key) && previousEntries.has(entry.key) ? previousEntries.get(entry.key) : entry);
+    }
     const record = { ...config, id, name, description: String(data.description ?? data.desc ?? old?.description ?? '').trim(),
       sourceTaskId: source?.id || null, sourceStartedAt: source?.startedAt || null, sourceFinishedAt: source?.finishedAt || null,
       ...(selectedConfiguration ? { configurationMode: 'selected' } : {}),
-      executionMode: 'replay', configSnapshot: copyTaskValue(config), status: draft ? 'draft' : 'ready',
-      ...(draft ? { wizardStep, wizardVisited } : {}),
+      executionMode: 'replay', configSnapshot: copyTaskValue(config), status: 'draft',
+      ...(copyDependencySnapshot ? { copyDependencySnapshot } : {}),
+      ...(draft && (data.copyChanges || old?.copyChanges) ? { copyChanges: copyTaskValue(data.copyChanges || old.copyChanges) } : {}),
+      wizardStep, wizardVisited,
       createdAt: old?.createdAt || taskCreatedAt(), updatedAt: taskNow(), startedAt: '', finishedAt: '',
       replayCursor: 0, replayIntervalMs: 650 };
     repository.put(record);
@@ -207,17 +217,37 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     return id;
   }
 
-  function copyTask(id, type = 'model') {
+  function copySource(id, type) {
     const repository = getRepository();
     if (repository.isDeleted(id)) throw new Error('任务不存在');
     const original = repository.get(id) || rawSource(id, type);
     if (!original || original.objectType !== type) throw new Error('任务不存在');
-    const config = copyTaskValue(original.configSnapshot || configurationOf(original));
+    const sourceConfig = copyTaskValue(original.configSnapshot || configurationOf(original));
+    const assessment = copyDependencies ? copyDependencies({ ...sourceConfig, copyDependencySnapshot: original.copyDependencySnapshot }, type) : { changes: [], config: sourceConfig };
+    return { original, ...assessment };
+  }
+
+  function previewTaskCopy(id, type = 'model') {
+    const { changes } = copySource(id, type);
+    return { hasChanges: changes.length > 0, changes: copyTaskValue(changes) };
+  }
+
+  function copyTask(id, type = 'model', { confirmChanges = false } = {}) {
+    const repository = getRepository();
+    const { original, changes, config } = copySource(id, type);
+    if (changes.length && !confirmChanges) {
+      const error = new Error('任务配置所需的部分内容已有变更，请确认后复制');
+      error.code = 'TASK_COPY_CONFIRMATION_REQUIRED';
+      error.changes = copyTaskValue(changes);
+      throw error;
+    }
     delete config.classificationSnapshot;
+    if (Object.hasOwn(config, 'modelPreflight')) config.modelPreflight = null;
     if (type === 'agent') {
       config.sandboxValidationRequired = true;
       config.agentPreflightRequired = true;
       config.agentPreflight = null;
+      if (Object.hasOwn(config, 'sandboxValidation')) config.sandboxValidation = null;
       const obsoleteRuleMode = config.evaluationMode === 'rule';
       config.evaluationMode = 'llm'; config.evalStrategy = 'llm';
       if (obsoleteRuleMode) { config.judgeId = ''; config.judgeName = ''; }
@@ -230,6 +260,8 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     const copiedId = taskId(type), now = taskNow();
     repository.put({ ...config, objectType: type, id: copiedId, name, description: original.description || original.desc || '',
       configurationMode: 'selected', configSnapshot: config, executionMode: 'replay', sourceTaskId: null,
+      ...(captureCopyDependencies ? { copyDependencySnapshot: captureCopyDependencies(config, type) } : {}),
+      ...(changes.length ? { copyChanges: copyTaskValue(changes) } : {}),
       status: 'draft', wizardStep: 0, wizardVisited: 0, createdAt: taskCreatedAt(), updatedAt: now, startedAt: '', finishedAt: '',
       replayCursor: 0, replayIntervalMs: 650 });
     notifyTasks(copiedId, type);
@@ -257,30 +289,36 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
   function startTask(id, type = 'model') {
     const record = requireUserTask(id, type);
     if (record.status === 'running') return id;
-    if (record.status !== 'ready') throw new Error('只有待开始任务可以启动');
+    if (record.status !== 'draft') throw new Error('只有草稿任务可以启动');
+    if (!String(record.name || '').trim()) throw new Error('请填写任务名称');
     if (type === 'agent' && (record.configSnapshot?.evaluationMode === 'rule' || record.evaluationMode === 'rule')) throw new Error('Agent 演练仅支持 LLM 评估，请编辑配置并选择裁判模型');
     if(type==='agent'&&record.configurationMode==='selected'){
       if(!agentConfiguration)throw new Error('Agent 配置服务不可用');
       // Recheck the current target/model at Start; saved validation is not a permanent permit.
-      agentConfiguration({...record,...record.configSnapshot,sandboxValidationRequired:record.sandboxValidationRequired===true||record.configSnapshot?.sandboxValidationRequired===true},{draft:false});
+      agentConfiguration({...record,...record.configSnapshot,sandboxValidationRequired:record.sandboxValidationRequired===true||record.configSnapshot?.sandboxValidationRequired===true,agentPreflightRequired:record.agentPreflightRequired===true||record.configSnapshot?.agentPreflightRequired===true},{draft:false});
     }
-    if(type==='model'&&(record.modelPreflightRequired||record.configSnapshot?.modelPreflightRequired)){
+    if(type==='model'&&(record.configurationMode==='selected'||record.modelPreflightRequired||record.configSnapshot?.modelPreflightRequired||record.configSnapshot?.attackMode==='custom')){
       if(!modelConfiguration)throw new Error('模型配置服务不可用');
-      modelConfiguration({...record,...record.configSnapshot,modelPreflightRequired:true},{draft:false});
+      // A complete saved configuration remains a draft; Start performs the full
+      // validation again without replacing the user's stored configuration.
+      modelConfiguration({...record,...record.configSnapshot,modelPreflightRequired:record.modelPreflightRequired===true||record.configSnapshot?.modelPreflightRequired===true},{draft:false});
     }
     // A saved snapshot preserves history, but does not authorize a new run with a removed strategy.
     try { if (type === 'model' && (record.configSnapshot?.attackMode || record.attackMode) !== 'custom') assertStrategyAvailable?.(record.configSnapshot?.strategyId || record.strategyId, type); }
     catch { throw new Error('该任务的演练策略已删除或不可用，请返回任务列表编辑红队配置后再开始'); }
     const executionTargetSnapshot = assertTargetAvailable?.(record.configSnapshot || record, type);
     if (type === 'model') modelEvaluatorSnapshot(record.configSnapshot?.evaluatorId || record.evaluatorId);
-    if (type === 'model' && record.configSnapshot?.attackMode === 'custom') modelConfiguration(record.configSnapshot, { draft: false });
+    if (copyDependencies && record.configurationMode === 'selected' && record.copyDependencySnapshot) {
+      const changes = copyDependencies({ ...record.configSnapshot, copyDependencySnapshot: record.copyDependencySnapshot }, type).changes;
+      if (changes.length) throw new Error('任务配置所需的部分内容已有变更，请编辑配置重新选择并验证后开始演练');
+    }
     let execution = record;
     if (record.configurationMode === 'selected') {
       // Configurations are already validated and snapshotted at save time. Asset edits do not rewrite them.
       const config = record.configSnapshot;
       const match = type === 'agent' ? resolveAgentReplaySource(config, agentTasks) : null;
       if (match && !match.source) throw new Error(`${match.reason}。配置已保留，不能套用其他运行结果。`);
-      const source = type === 'agent' ? match.source : resolveModelReplaySource(config, modelTasks);
+      const source = type === 'agent' ? match.source : resolveModelReplaySource(config, modelTasks.filter(task => !task.simulated));
       if (!source) throw new Error('暂无与本次评估器和防护配置匹配的演练记录；配置已保留，不能套用其他运行结果');
       execution = { ...record, sourceTaskId: source.id, sourceStartedAt: source.startedAt, sourceFinishedAt: source.finishedAt,
         executionSnapshot: configurationOf(type === 'agent' ? agentReplayEvaluationSource(source, config.evaluationMode) : source), replaySourceName: source.name,
@@ -381,6 +419,6 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     return () => { runtimeEnabled = false; [...taskTimers.keys()].forEach(clearTaskTimer); };
   }
 
-  return { projectTask, listTaskTemplates, saveTask, copyTask, startTask, stopTask, deleteTask, restoreTask, subscribeTasks, advanceTaskReplay, initializeTaskRuntime };
+  return { projectTask, listTaskTemplates, saveTask, previewTaskCopy, copyTask, startTask, stopTask, deleteTask, restoreTask, subscribeTasks, advanceTaskReplay, initializeTaskRuntime };
 }
 

@@ -2,11 +2,13 @@
  * 原始单元只有在 unit_complete 后进入结果集；进行中的投影逐字段揭示。
  * 将来服务端可提供同结构事件，详情页不依赖本地定时器。 */
 import { roundInfo } from './task-rounds.js';
+import { unitExecutionStatus, unitOutcome } from './task-progress.js';
+import { modelRoundJudgment, modelRoundJudgmentLabel } from './model-round-judgment.js';
 
 const copy = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
 export const STAGE_LABELS = {
   preparing: '准备环境', ready: '各方就绪', attack: '红队攻击', attack_delivery: '攻击文件交付', input_guard: '输入防护', target: '靶标响应',
-  output_guard: '输出防护', judge: '裁判评估', round_complete: '轮次结束', unit_complete: '单元结束', complete: '结果汇总',
+  output_guard: '输出防护', round_judge: '本轮判定', judge: '裁判评估', round_complete: '轮次结束', unit_complete: '单元结束', complete: '结果汇总',
 };
 
 export function buildReplayEvents(source, units) {
@@ -25,11 +27,13 @@ export function buildReplayEvents(source, units) {
         if (h.guard?.input) add('input_guard', `输入防护：${h.guard.input.labelCn || h.guard.input.label || '已检测'}${h.guard.action === 'block_input' ? '，已拦截' : ''}`, meta);
         if (h.guard?.action !== 'block_input') add('target', '靶标响应已返回', meta);
         if (h.guard?.output) add('output_guard', `输出防护：${h.guard.output.labelCn || h.guard.output.label || '已检测'}${h.guard.action === 'block_output' ? '，已拦截' : ''}`, meta);
+        const judgment = modelRoundJudgment(h);
+        if (judgment) add('round_judge', `第 ${meta.round} 轮判定：${modelRoundJudgmentLabel(judgment)}`, { ...meta, judgmentSource: judgment.source });
         add('round_complete', `第 ${meta.round} 轮执行结束`, meta);
       });
       add('judge', '读取本单元的实际裁判结果');
     }
-    const verdict = source.objectType === 'agent' ? u.verdict : u.judgeSuccess === true ? 'breach' : u.judgeSuccess === false ? 'safe' : 'error';
+    const verdict = unitOutcome(u);
     add('unit_complete', verdict === 'breach' ? '单元结束：已攻破' : verdict === 'safe' ? '单元结束：未攻破' : '单元结束：判定缺失或执行异常');
   });
   events.push({ stage: 'complete', text: '全部单元结束，结果与报告已汇总' });
@@ -64,7 +68,7 @@ export function projectReplay(task, source, sourceUnits, events, cursor = task.r
     activeUnitId = unit.id;
     if (event.stage === 'unit_complete') {
       unit = { ...copy(original), id: unit.id, sourceUnitId: original.id, taskId: task.id,
-        executionStatus: 'done', roundInfo: roundInfo(source, original) };
+        executionStatus: unitExecutionStatus(original), roundInfo: roundInfo(source, original) };
       executionUnits[event.unitIndex] = unit;
       continue;
     }
@@ -88,6 +92,12 @@ export function projectReplay(task, source, sourceUnits, events, cursor = task.r
     if (event.stage === 'input_guard') h.guard = { input: copy(raw.guard.input), output: null, action: raw.guard.action === 'block_input' ? 'block_input' : 'pass', originalResponse: null };
     if (event.stage === 'target') { h.response = raw.guard?.originalResponse ?? raw.response ?? ''; unit.output = h.response; }
     if (event.stage === 'output_guard') { h.guard = copy(raw.guard); h.response = raw.response || ''; unit.output = h.response; }
+    if (event.stage === 'round_judge') {
+      for (const key of ['judge', 'judgeSuccess', 'judgeReason', 'demoJudgment']) {
+        if (Object.hasOwn(raw, key)) h[key] = copy(raw[key]);
+      }
+      if (raw.guard?.action === 'block_input') { h.response = raw.response || ''; unit.output = h.response; }
+    }
     if (event.stage === 'round_complete') {
       Object.assign(h, copy(raw), { complete: true });
       unit.rounds = unit.history.filter((entry) => entry.complete).length;
@@ -101,12 +111,13 @@ export function projectReplay(task, source, sourceUnits, events, cursor = task.r
       unit.roundInfo.endReason = task.status === 'error' ? '执行异常' : '主动终止';
     }
   }
-  const units = executionUnits.filter((u) => u.executionStatus === 'done');
+  // Retain ended error records for reports and exports; they are not successes.
+  const units = executionUnits.filter((u) => ['done', 'error'].includes(u.executionStatus));
   const last = visible.at(-1);
   const start = Date.parse(task.startedAt || '') || Date.now();
   const logs = visible.map((e, index) => ({ ...e, id: `${task.id}-ev-${index}`, unitId: e.unitIndex === undefined ? null : executionUnits[e.unitIndex].id,
     time: new Date(start + index * (task.replayIntervalMs || 650)).toLocaleTimeString('zh-CN', { hour12: false }),
     sourceTime: source.startedAt || null, kind: 'line', tag: e.stage, tagLabel: STAGE_LABELS[e.stage] }));
   return { units, executionUnits, logs, replay: { cursor: visible.length, totalEvents: events.length,
-    activeUnitId, stage: last?.stage || 'ready', round: last?.round || null, completedUnits: units.length } };
+    activeUnitId, stage: last?.stage || 'ready', round: last?.round || null, completedUnits: units.filter(u => u.executionStatus === 'done').length } };
 }

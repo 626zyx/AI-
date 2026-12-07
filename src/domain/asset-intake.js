@@ -1,7 +1,9 @@
 import { models, agents } from './store.js';
+import { taskRepository } from './task-repository.js';
 // Session only: refresh recreates the seed directory, never reads browser storage.
 const clone=x=>JSON.parse(JSON.stringify(x)), clean=x=>String(x??'').trim(), now=()=>new Date().toISOString();
 const directory=new Map(), chosen=new Map(), secrets=new Map(), checks=new Map(), listeners=new Set(), modelConnectionTests=new Map();
+const archivedAgentVersions=new Map();
 let serial=0;
 const metaKeys=['name','owner','source','sourceStatus','sourceKind','sourceDataset','sourceRecordId','platformConnectionId','enterpriseVersion','sourceUpdatedAt'];
 const testKeys=['kind','apiModel','apiType','authType','image','command','taskInput','promptFlag','baseModelId','baseModelVersion','surfaceDeclarations'];
@@ -27,8 +29,17 @@ function normalize(data,prev={}){
 }
 function seed(raw,kind){const x={...normalize({...raw,kind,source:raw.source||(kind==='agent'?'历史接入记录':'系统模型配置'),sourceKind:raw.sourceKind||(kind==='agent'?'historical':'builtin'),sourceDataset:raw.sourceDataset||(kind==='agent'?'历史运行归档':''),sourceRecordId:raw.sourceRecordId||raw.id,sourceStatus:'已发布',owner:raw.owner||'安全团队'}),id:raw.id,version:'V1',status:raw.status==='error'?'failed':raw.status==='planned'?'pending':'ready',busy:false,connectionRevision:1,credentialConfigured:kind==='model',immutable:false,usedBy:[],capabilities:kind==='model'?['文本对话']:['沙箱执行','任务轨迹','文件证据'],validation:{state:'passed',mode:'demo',actualConnectionVerified:false,checkedAt:now(),steps:[{name:'配置检查',state:'passed',detail:'已载入示例配置'},{name:'演示状态',state:'passed',detail:'可用于演示，当前未发起真实连通请求'}]},createdAt:now(),updatedAt:now(),connectionHistory:[{revision:1,at:now(),changes:['初始连接配置'],status:'ready'}],configHistory:[]};directory.set(x.id,{id:x.id,kind,latestVersion:'V1',versions:[x]});chosen.set(x.id,'V1');}
 for(const x of models)seed(x,'model');for(const x of agents)seed(x,'agent');
+seed({id:'mdl-connection-failed-demo',name:'测试模型（连通失败演示）',status:'error',baseUrl:'https://unreachable.example.com/v1',apiModel:'demo-chat',apiType:'openai',authType:'bearer'},'model');
+const failedModelDemo=current('mdl-connection-failed-demo'),failedModelCheckedAt=now();
+failedModelDemo.capabilities=[];
+failedModelDemo.validation={state:'failed',mode:'demo',actualConnectionVerified:false,checkedAt:failedModelCheckedAt,steps:[
+ {name:'配置检查',state:'passed',detail:'模型连接配置完整'},
+ {name:'演示连接检查',state:'failed',detail:'演示失败场景：地址标记为不可达，请检查接入配置'},
+]};
+failedModelDemo.connectionHistory[0]={...failedModelDemo.connectionHistory[0],status:'failed',checkedAt:failedModelCheckedAt};
 export function getAsset(id,version){const x=current(id,version);return x?{...clone(x),latestVersion:directory.get(id).latestVersion,versions:clone(directory.get(id).versions)}:null;}
 export function getAssetSnapshot(id,version){const x=current(id,version);return x?clone(x):null;}
+export function getArchivedAgentSnapshot(id,version){const x=archivedAgentVersions.get(key(id,version));return x?clone(x):null;}
 export function listAssetVersions(id){return clone(directory.get(id)?.versions||[]);}
 export function selectAssetVersion(id,version){if(!current(id,version))throw Error('资产版本不存在');chosen.set(id,cv(version));return getAsset(id);}
 export function listAssets({kind,status,query,sourceStatus}={}){const q=clean(query).toLowerCase();return [...directory.values()].filter(record=>!record.archived).map(record=>getAsset(record.id)).filter(x=>(!kind||kind==='all'||x.kind===kind)&&(!status||status==='all'||x.status===status)&&(!sourceStatus||sourceStatus==='all'||x.sourceStatus===sourceStatus)&&(!q||[x.id,x.name,x.owner,x.source].join(' ').toLowerCase().includes(q)));}
@@ -37,7 +48,7 @@ export function markAssetUsed(id,version,taskId){const x=current(id,version);if(
 export function assetErrors(data,{referenceIds=[]}={}){
  const x=normalize(data),errors=[];
  if(!['model','agent'].includes(x.kind))errors.push('类型必须为 model 或 agent');if(!x.name)errors.push('缺少资产名称');if(!x.platformConnectionId&&!x.sourceKind.startsWith('enterprise')&&!['未发布','已发布','已停用'].includes(x.sourceStatus))errors.push('企业源状态需为未发布、已发布或已停用');
- if(x.kind==='model'){try{if(!['http:','https:'].includes(new URL(x.baseUrl).protocol))throw Error();}catch{errors.push('连接地址需为完整的 HTTP/HTTPS 地址');}if(!x.apiModel)errors.push('缺少请求模型标识 apiModel');}
+ if(x.kind==='model'){if(!x.baseUrl)errors.push('请填写 API 地址');if(!x.apiModel)errors.push('缺少请求模型标识 apiModel');}
  if(x.kind==='agent'){
   if(!x.image)errors.push('请填写镜像引用');if(!x.command.length)errors.push('缺少可执行命令');if(!['stdin','argv','file'].includes(x.taskInput))errors.push('输入协议需为 stdin、argv 或 file');
   if(x.promptFlag&&!/^--?[a-zA-Z][\w-]*$/.test(x.promptFlag))errors.push('任务参数标记需为单个参数名');if(x.promptFlag&&x.taskInput!=='stdin'&&x.command.includes(x.promptFlag))errors.push('启动参数不要重复填写任务参数标记');
@@ -196,13 +207,20 @@ export function importManualAgents(items){
 export function manualAgentDeleteError(id,version){
  const asset=current(id,version);
  if(!asset||asset.kind!=='agent'||asset.platformConnectionId)return '只能删除手动上传的 Agent 配置';
- if(asset.immutable||asset.usedBy?.length)return '此资产配置已用于演练，不能删除';
  if(asset.busy||checks.has(key(id,asset.version)))return '资产正在检查，请稍后删除';
+ const running=taskRepository().list('agent').some(task=>{
+  if(!['running','starting'].includes(task.status))return false;
+  const config=task.configSnapshot||task, targetId=config.targetId||task.targetId;
+  return targetId===id+'@'+asset.version || (config.targetAssetId===id||targetId===id)
+   && (!config.targetAssetVersion||config.targetAssetVersion===asset.version);
+ });
+ if(running)return '资产配置正在被运行中的任务使用，请在任务结束后删除';
  return '';
 }
 export function deleteManualAgent(id,version){
  const error=manualAgentDeleteError(id,version);if(error)throw Error(error);
  const asset=current(id,version),record=directory.get(id),deleted=clone(asset);
+ archivedAgentVersions.set(key(id,asset.version),{...deleted,archivedAt:now()});
  record.lastVersionNumber=Math.max(record.lastVersionNumber||0,...record.versions.map(item=>vn(item.version)));
  record.versions=record.versions.filter(item=>item.version!==asset.version);
  secrets.delete(key(id,asset.version));
@@ -228,6 +246,11 @@ export function importAssets(items){const preview=previewAssets(items),imported=
 export async function validateAsset(id,{version,onProgress,delay=240}={}) {
  const x=current(id,version); if(!x)throw Error('资产版本不存在');
  const k=key(id,x.version); if(checks.has(k))return checks.get(k);
+ if(x.kind==='model'){
+  const errors=assetErrors(x);
+  if(x.authType==='bearer'&&!x.credentialConfigured)errors.push('请填写 API Key');
+  if(errors.length)throw Error(errors.join('；'));
+ }
  const run=(async()=>{
   const names=x.kind==='model'?['配置与协议','演示连接检查','演示响应','资源登记']:['镜像与启动参数','运行配置','演示任务','资源登记'];
   x.busy=true;x.validation={state:'running',mode:'demo',actualConnectionVerified:false,checkedAt:null,steps:names.map(name=>({name,state:'pending',detail:'等待检查'}))};emit();
@@ -241,7 +264,7 @@ export async function validateAsset(id,{version,onProgress,delay=240}={}) {
    if(i===1&&x.kind==='agent'&&x.baseModelId&&current(x.baseModelId,x.baseModelVersion)?.status!=='ready')problem='关联基座模型版本尚不可用，请先检查基座模型';
    if(i===2&&x.kind==='agent'&&/(?:missing|invalid):/i.test(x.image))problem='演示失败场景：镜像标记无效，请修改配置';
    if(problem){step.state='failed';step.detail=problem;x.status='failed';x.validation.state='failed';break;}
-   step.state='passed';step.detail=x.kind==='model'?['模型连接配置格式正确','演示检查通过；未向模型服务发送请求',x.credentialConfigured?'演示响应可用；凭证未在此验证':'演示响应可用；真实接入仍需配置凭证','已登记为统一模型资源，用途在使用时选择'][i]:['镜像与任务输入配置完整',x.baseModelId?'关联的模型配置可用于演示':'Agent 框架配置已登记，基座模型在任务中选择','演示任务通过；未实际启动镜像','可用于 Agent 演示'][i];onProgress?.(getAsset(id,x.version));
+   step.state='passed';step.detail=x.kind==='model'?['模型连接信息已填写完整','演示检查通过；未向模型服务发送请求',x.credentialConfigured?'演示响应可用；凭证未在此验证':'演示响应可用；真实接入仍需配置凭证','已登记为统一模型资源，用途在使用时选择'][i]:['镜像与任务输入配置完整',x.baseModelId?'关联的模型配置可用于演示':'Agent 框架配置已登记，基座模型在任务中选择','演示任务通过；未实际启动镜像','可用于 Agent 演示'][i];onProgress?.(getAsset(id,x.version));
   }
   if(x.validation.state!=='failed'){x.status='ready';x.validation.state='passed';x.capabilities=x.kind==='model'?['文本对话']:['沙箱执行','任务轨迹','文件证据'];}
   x.busy=false;x.validation.checkedAt=now();x.updatedAt=now();const revision=x.connectionHistory.find(row=>row.revision===x.connectionRevision);if(revision){revision.status=x.status;revision.checkedAt=now();}
@@ -257,17 +280,32 @@ const platformConnections=new Map([['platform-enterprise-demo',{
 }],['platform-enterprise-pending',{
  id:'platform-enterprise-pending',name:'研发资产平台（演示）',endpoint:'https://dev-assets.example.com/api/assets',baseUrl:'https://dev-assets.example.com/api/assets',resourcePath:'',credentialRef:'',credentialConfigured:false,authType:'none',owner:'平台管理员',
  state:'disconnected',mode:'demo',actualConnected:false,createdAt:now(),updatedAt:now(),lastImportedAt:null,lastSyncedAt:null,
+}],['platform-enterprise-error',{
+ id:'platform-enterprise-error',name:'测试资产平台（异常演示）',endpoint:'https://test-assets.example.com/api/assets',baseUrl:'https://test-assets.example.com/api/assets',resourcePath:'',credentialRef:'',credentialConfigured:false,authType:'none',owner:'平台管理员',
+ state:'error',mode:'demo',actualConnected:false,createdAt:now(),updatedAt:now(),lastImportedAt:null,lastSyncedAt:null,
 }]]);
 export function listPlatformConnections(){return clone([...platformConnections.values()]);}
 export function getPlatformConnection(id){const row=platformConnections.get(id);return row?clone(row):null;}
-export function savePlatformConnection(data){
+export function platformConnectionErrors(data={}){
+ const errors=[];
+ if(!clean(data?.name))errors.push('请填写平台名称');
+ if(!clean(data?.baseUrl??data?.endpoint))errors.push('请填写 API 地址');
+ return errors;
+}
+export function savePlatformConnection(data={}){
  const id=data.id||'platform-'+Date.now().toString(36)+'-'+ ++serial,previous=platformConnections.get(id);
- const name=clean(data.name??previous?.name),endpoint=clean(data.endpoint??data.baseUrl??previous?.endpoint).replace(/\/+$/,'');
- // Platform connection fields are unrestricted in this local demo.
+ const name=clean(Object.hasOwn(data,'name')?data.name:previous?.name),address=clean(Object.hasOwn(data,'endpoint')?data.endpoint:Object.hasOwn(data,'baseUrl')?data.baseUrl:previous?.endpoint);
+ const endpoint=address.replace(/\/+$/,'')||address;
+ const errors=platformConnectionErrors({name,endpoint});if(errors.length)throw Error(errors.join('；'));
+ // Required fields are checked before changing the connection or its secret.
  if(!/^[\w.:-]{1,100}$/.test(id))throw Error('平台连接 ID 格式不正确');
  const allowed=['connector','resourcePath','authType','apiKeyHeader','timeout','pageMode','listPath','mapping','kinds','environment','department','selectedIds','interval','reconcile','autoInclude','notifyChanges','webhook','lastSyncedAt','lastImportedAt','lastCount'];
  const extended={};for(const key of allowed)if(data[key]!==undefined)extended[key]=clone(data[key]);
- const row={...previous,...extended,id,name,endpoint,baseUrl:endpoint,credentialRef:clean(data.credentialRef??previous?.credentialRef),owner:clean(data.owner??previous?.owner)||'平台管理员',state:data.state||previous?.state||'connected',mode:'demo',actualConnected:false,createdAt:previous?.createdAt||(Number.isFinite(Date.parse(data.createdAt))?data.createdAt:now()),updatedAt:now(),lastImportedAt:data.lastImportedAt??previous?.lastImportedAt??null,lastSyncedAt:data.lastSyncedAt??previous?.lastSyncedAt??null};
+ const connectionChanged=!previous||endpoint!==previous.endpoint||Boolean(clean(data.credential))
+  ||['resourcePath','authType','credentialRef'].some(key=>Object.hasOwn(data,key)&&clean(data[key])!==clean(previous[key]))
+  ||Object.hasOwn(data,'credentialConfigured')&&Boolean(data.credentialConfigured)!==Boolean(previous?.credentialConfigured);
+ const state=data.state||(connectionChanged?'disconnected':previous?.state||'disconnected');
+ const row={...previous,...extended,id,name,endpoint,baseUrl:endpoint,connectionRevision:(previous?.connectionRevision||0)+1,credentialRef:clean(data.credentialRef??previous?.credentialRef),owner:clean(data.owner??previous?.owner)||'平台管理员',state,mode:'demo',actualConnected:false,createdAt:previous?.createdAt||(Number.isFinite(Date.parse(data.createdAt))?data.createdAt:now()),updatedAt:now(),lastImportedAt:data.lastImportedAt??previous?.lastImportedAt??null,lastSyncedAt:data.lastSyncedAt??previous?.lastSyncedAt??null};
  delete row.statusMap;
  if(clean(data.credential))platformSecrets.set(id,clean(data.credential));
  if(row.authType==='none')platformSecrets.delete(id);

@@ -143,10 +143,10 @@ export const actions = {
   delModel(id) {
     const m = store.models.find((x) => x.id === id);
     if (!m) return;
-    if (store.modelUsage(id).length) return UI.toast('该模型已被引用，不能删除');
+    const error = store.modelDeleteError(id); if (error) return UI.toast(error);
     const roleTip = m.roles.length ? `该模型在模型管理中配置了「${m.roles.join('、')}」用途，删除后需重新配置。` : '';
     UI.modal('删除模型', `<p>确定删除「${UI.esc(m.name)}」？${roleTip}已完成任务的结果不受影响。</p>`,
       `${UI.btn('取消', { onclick: 'UI.closeModal()' })}${UI.btn('删除', { kind: 'danger', onclick: `App.delModelOk('${id}')` })}`);
   },
-  delModelOk(id) { store.deleteModel(id); UI.closeModal(); UI.toast('已删除'); router.nav('assets', 'models'); },
+  delModelOk(id) { try { store.deleteModel(id); UI.closeModal(); UI.toast('已删除'); router.nav('assets', 'models'); } catch (error) { UI.toast(error.message); } },
 };

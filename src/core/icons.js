@@ -15,6 +15,12 @@ const P = {
   box: 'M12 3 3 7.5v9L12 21l9-4.5v-9L12 3ZM3 7.5l9 4.5 9-4.5M12 12v9',
   alert: 'm12 3 10 18H2L12 3Zm0 6v5m0 3v1',
   file: 'M14 3H5v18h14V8l-5-5Zm0 0v5h5M9 15h6',
+  folder: 'M3 7V5h6l2 2h10v13H3V7Z',
+  filePlus: 'M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 15h8m-4-4v8',
+  folderPlus: 'M3 7V5h6l2 2h10v13H3V7Zm9 3v7m-3.5-3.5h7',
+  more: 'M5 12h.01M12 12h.01M19 12h.01M4 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0Zm7 0a1 1 0 1 0 2 0 1 1 0 0 0-2 0Zm7 0a1 1 0 1 0 2 0 1 1 0 0 0-2 0Z',
+  expandAll: 'M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4M8 8l4 4 4-4m-8 8 4-4 4 4',
+  collapseAll: 'M3 7h4V3m14 4h-4V3M7 21v-4H3m18 0h-4v4M8 8l4 4 4-4m-8 8 4-4 4 4',
   search: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Zm5.5-2 5 5',
   plus: 'M12 5v14M5 12h14',
   edit: 'm15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 6 5-2',
@@ -49,7 +55,7 @@ const P = {
   stDone: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-4-9 3 3 5-5',
   stRunning: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z',
   stStopped: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8 12h8',
-  stError: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-9v4m0-7v1',
+  stError: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v6m0 3v1',
 };
 
 export function icon(name, size = 16) {

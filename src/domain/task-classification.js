@@ -1,7 +1,7 @@
 /* Classification is captured when a run starts. Catalogs are injected: this module
  * never imports pages or the store, and historical evidence remains unchanged. */
 import * as Tags from './resource-tags.js';
-import { RISK_LABEL } from './constants.js';
+import { environmentTagSeed } from './environment-tags.js';
 
 const copy=value=>structuredClone(value);
 const names=value=>[...new Set((Array.isArray(value)?value:String(value||'').split(/[,，、;；\n]/)).map(value=>String(value).trim()).filter(Boolean))];
@@ -13,7 +13,7 @@ export function captureTaskClassification(config,{modelBanks=[],executionBanks=m
   if(kind==='environment'){
     const selected=new Set(config.questionIds||config.taskIdSnapshot||sourceUnits.map(unit=>unit.sceneTaskId));
     resources=environmentQuestions.filter(row=>selected.has(row.id)||selected.has(row.taskId)).map(row=>({resourceId:row.id,taskId:row.taskId,title:row.title||row.goal,
-      seeds:{business:names(row.business),risk:names(row.riskLabels||row.labels).map(label=>RISK_LABEL[label]?.label||label)}}));
+      seeds:environmentTagSeed(row).seeds}));
   }else{
     const all=modelBanks.flatMap(bank=>(bank.items||[]).map((item,index)=>({resourceId:modelResourceId(bank,item,index),questionId:item.id,bankId:bank.id,libraryKey:item.libraryKey,prompt:item.prompt,
       seeds:{business:names(bank.business??bank.industry??''),risk:names(item.scenes??item.scene).map(label=>sceneLabel(label)||label)}})));

@@ -108,6 +108,8 @@
 .tw-footer-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
 .tw-error { color: var(--vd-breach); font-size: var(--t-support); }
 .tw-error[hidden] { display: none; }
+.tw-copy-notice { margin-bottom: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel, #fff); font-size: var(--t-support); line-height: 1.7; }
+.tw-copy-notice ul { margin: 8px 0; padding-left: 20px; }
 .tw-save-error { margin: 20px 0 0; }
 .tw-steps button:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
 @media (min-width: 1800px) {

@@ -1,6 +1,36 @@
-/* 导出：Markdown 下载与打印为 PDF。模型演练与 Agent 演练的报告、明细共用。
+/* 导出：Word / PDF 结果分析与 JSON / CSV 明细。模型演练与 Agent 演练共用。
  * PDF 由 Markdown 转成的简单 HTML 经浏览器打印生成；传入 html 时直接打印该 HTML（带站点样式）。 */
 import * as UI from './ui.js';
+import { createWordBlob } from './word-export.js';
+
+export function downloadBlob(name, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  UI.toast('文件已生成');
+}
+
+export function recordsToCsv(records) {
+  const columns = [...new Set(records.flatMap(row => Object.keys(row)))];
+  const cell = (value) => {
+    let text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+    // Exported prompts are data, including strings that spreadsheet apps may treat as formulas.
+    if (typeof value === 'string' && /^(?:[\t\r\n]|\s*[=+\-@])/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+  return '\uFEFF' + [columns.map(cell).join(','), ...records.map(row => columns.map(key => cell(row[key])).join(','))].join('\r\n') + '\r\n';
+}
+
+export function exportRecords(name, records, format) {
+  if (!['json', 'csv'].includes(format)) throw new Error('明细仅支持 JSON 或 CSV 格式');
+  if (!Array.isArray(records)) throw new TypeError('导出明细必须为数组');
+  const content = format === 'json' ? JSON.stringify(records, null, 2) : recordsToCsv(records);
+  return downloadBlob(`${name}.${format}`, new Blob([content], {
+    type: format === 'json' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8',
+  }));
+}
 
 export function mdToHtml(md) {
   const out = [];
@@ -27,11 +57,23 @@ export function mdToHtml(md) {
   return out.join('\n');
 }
 export function printPdf(title, md, html) {
+  document.querySelectorAll('iframe[data-report-print]').forEach(frame => frame.remove());
   const f = document.createElement('iframe');
+  f.dataset.reportPrint = '';
   f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
   document.body.appendChild(f);
   const d = f.contentDocument;
   d.open();
+  let printing = false;
+  f.onload = async () => {
+    if (printing) return;
+    printing = true;
+    // iframe load waits for linked stylesheets; fonts settle before the print snapshot.
+    if (d.fonts?.ready) await d.fonts.ready;
+    f.contentWindow.addEventListener('afterprint', () => f.remove(), { once: true });
+    try { f.contentWindow.focus(); f.contentWindow.print(); }
+    catch { f.remove(); UI.toast('打印窗口未能打开，请重试'); }
+  };
   const links = [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => `<link rel="stylesheet" href="${l.href}">`).join('');
   const rich = html ? `${links}<style>body{background:#fff;margin:24px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .card{break-inside:avoid;margin-bottom:16px}h1{font-size:20px;margin:0 0 16px}</style>` : '';
@@ -42,15 +84,13 @@ export function printPdf(title, md, html) {
     pre{white-space:pre-wrap;background:#f8fafc;padding:8px;border-radius:4px;font-size:11px}.li{margin:2px 0}
   </style></head><body>${html || mdToHtml(md)}</body></html>`);
   d.close();
-  setTimeout(() => {
-    try { f.contentWindow.focus(); f.contentWindow.print(); } catch { /* jsdom 无打印 */ }
-    setTimeout(() => f.remove(), 1000);
-  }, 50);
   UI.toast('已打开打印窗口，请选择「另存为 PDF」');
 }
 export function emit(name, md, fmt, html) {
-  if (fmt === 'md') UI.download(`${name}.md`, md);
-  else printPdf(name, md, html);
+  if (fmt === 'docx') return downloadBlob(`${name}.docx`, createWordBlob(name, md));
+  if (fmt === 'md') return UI.download(`${name}.md`, md);
+  if (fmt === 'pdf') return printPdf(name, md, html);
+  throw new Error('不支持的报告导出格式');
 }
 export const closePops = () => document.querySelectorAll('.pop').forEach((p) => (p.hidden = true));
 export const fmtOf = (n) => document.querySelector(`input[name="${n}"]:checked`)?.value || 'pdf';

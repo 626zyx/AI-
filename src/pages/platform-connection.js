@@ -10,7 +10,7 @@ const input = (key, value, extra = '') => `<input id="pc-${key}" value="${e(valu
 let editor = null, pendingNavigation = null;
 
 function createEditor(existing, options = {}) {
-  return {form:Connection.newConnectionDraft(existing), testResult:null, testing:false, saving:false, dirty:false, error:'', ...options};
+  return {form:Connection.newConnectionDraft(existing), testResult:null, testResultSaved:false, testing:false, saving:false, dirty:false, error:'', ...options};
 }
 function releaseEditor(current = editor) {
   if (!current) return;
@@ -31,10 +31,10 @@ function cancelDrawer(current = editor, { close = true } = {}) {
 function form() {
   const c = editor.form;
   return `<div class="ai-form pc-simple-form">
-    ${field('平台名称', input('name', c.name, 'placeholder="请输入平台名称"'))}
-    ${field('API 地址', input('baseUrl', c.baseUrl, 'type="text" placeholder="https://assets.company.cn/api/assets"'))}
+    ${field('平台名称 *', input('name', c.name, 'required aria-required="true" placeholder="请输入平台名称"'))}
+    ${field('API 地址 *', input('baseUrl', c.baseUrl, 'required aria-required="true" type="text" placeholder="https://assets.company.cn/api/assets"'))}
     ${field('密钥', input('credential', '', `type="password" autocomplete="new-password" placeholder="${c.credentialConfigured?'已配置，留空保留':'选填'}"`))}
-    <p id="pc-result" class="ai-help" role="status">${editor.testResult?UI.badge('已连通')+'（演示）':''}</p>
+    <p id="pc-result" class="ai-help" role="status">${editor.testResult?UI.badge('已连通')+(editor.testResultSaved?'（演示，连接状态已更新）':'（演示，保存连接后生效）'):''}</p>
     <p id="pc-error" class="ai-error" role="alert">${e(editor.error)}</p>
   </div>`;
 }
@@ -45,7 +45,7 @@ function footer() {
 }
 function renderDrawer() {
   if (!editor) return;
-  UI.drawer(editor.form.id?'编辑平台连接':'连接资产平台',form(),footer());
+  UI.drawer('连接资产平台',form(),footer());
   document.querySelector('#drawer .drawer')?.classList.add('pc-connection-drawer');
   document.querySelector('#drawer .modal-head .icon-btn')?.setAttribute('onclick','App.pcCancel()');
   // A typed secret belongs only to this editor, never an HTML attribute.
@@ -73,13 +73,32 @@ function refresh() {
   }
 }
 function showError(error) { if (editor) { editor.error = error.message || String(error); refresh(); } }
+const connectionSignature = value => JSON.stringify(['baseUrl','credential','credentialConfigured'].map(key => value[key]));
+function validateForm() {
+  if (!editor) return false;
+  for (const key of ['name', 'baseUrl', 'credential']) {
+    const node = document.getElementById('pc-' + key);
+    if (node && editor.form[key] !== node.value) {
+      editor.form[key] = node.value;
+      editor.dirty = true;
+      if (key !== 'name') editor.testResult = null;
+    }
+  }
+  const errors = Connection.connectionErrors(editor.form);
+  if (!errors.length) return true;
+  editor.testResult = null;
+  showError(errors.join('；'));
+  const firstMissing = ['name', 'baseUrl'].find(key => !String(editor.form[key] ?? '').trim());
+  document.getElementById('pc-' + firstMissing)?.focus();
+  return false;
+}
 
-export function openPlatformConnection(id, {onSaved, onCancel} = {}) {
+export function openPlatformConnection(id, {onSaved, onCancel, onStatusChanged} = {}) {
   const existing = id ? getPlatformConnection(id) : {};
   if (!existing) return UI.toast('平台连接不存在');
   UI.closeModal();
   releaseEditor();
-  editor = createEditor(existing, {drawer:true, onSaved, onCancel});
+  editor = createEditor(existing, {drawer:true, onSaved, onCancel, onStatusChanged});
   renderDrawer();
 }
 
@@ -90,7 +109,7 @@ export function platformConnectionPage(cur = router.state()) {
     if (!existing) return UI.pageHead('平台连接不存在')+'<div class="empty">连接已删除或链接无效。</div>';
     releaseEditor(); editor = createEditor(existing, {routeKey});
   }
-  return `<div class="pc-page">${UI.pageHead(editor.form.id?'编辑平台连接':'连接资产平台',{back:UI.backBtn().replace('App.back()', 'App.pcCancel()')})}<section class="pc-workspace"><div class="ai-wizard-content">${form()}</div><footer class="pc-footer"><div></div><div>${footer()}</div></footer></section></div>`;
+  return `<div class="pc-page">${UI.pageHead('连接资产平台',{back:UI.backBtn().replace('App.back()', 'App.pcCancel()')})}<section class="pc-workspace"><div class="ai-wizard-content">${form()}</div><footer class="pc-footer"><div></div><div>${footer()}</div></footer></section></div>`;
 }
 
 router.beforeNavigate(transition => {
@@ -105,26 +124,37 @@ export const actions = {
   pcField(key, value) {
     if (!editor || !['name','baseUrl','credential'].includes(key)) return;
     editor.form[key] = value;
-    editor.dirty = true; editor.error = ''; editor.testResult = null;
+    const input = document.getElementById('pc-' + key);
+    if (input && input.value !== value) input.value = value;
+    editor.dirty = true; editor.error = ''; if (key !== 'name') editor.testResult = null;
     const error = document.getElementById('pc-error'); if (error) error.textContent = '';
-    const result = document.getElementById('pc-result'); if (result) result.textContent = '';
+    const result = document.getElementById('pc-result'); if (result && !editor.testResult) result.textContent = '';
   },
   async pcTest() {
     if (!editor || editor.testing || editor.saving) return;
+    if (!validateForm()) return;
     const current = editor;
-    current.testing = true; current.error = ''; refresh();
-    try { current.testResult = await Connection.testConnection(current.form); }
+    const submitted = {...current.form};
+    current.testing = true; current.error = ''; current.testResult = null; refresh();
+    try {
+      const result = await Connection.testConnection(submitted);
+      if (editor !== current || !validateForm()) return;
+      if (connectionSignature(current.form) !== connectionSignature(submitted)) return showError('连接信息已变更，请重新测试连通');
+      const saved = Connection.recordConnectionTest(current.form, {testResult:result});
+      current.testResult = result;
+      current.testResultSaved = Boolean(saved);
+      if (saved) current.onStatusChanged?.(saved);
+    }
     catch (error) { current.error = error.message; current.testResult = null; }
     finally { current.testing = false; if (editor === current) refresh(); }
   },
   async pcSave() {
     if (!editor || editor.testing || editor.saving) return;
+    if (!validateForm()) return;
     const current = editor;
     current.saving = true; current.error = ''; refresh();
     try {
-      current.testResult = await Connection.testConnection(current.form);
-      if (editor !== current) return;
-      const saved = Connection.saveConnection(current.form);
+      const saved = Connection.saveConnection(current.form, {testResult:current.testResult});
       current.dirty = false;
       releaseEditor(current);
       if (current.drawer) UI.closeDrawer();

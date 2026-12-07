@@ -148,7 +148,7 @@ function showMethodEditor(){
 export function renderModelComposer(key,{value={},readOnly=false,onChange,onConfigureModels}={}){
   style();const previous=contexts.get(key)||{},context={...previous,key,value:copy(value),readOnly,onChange,onConfigureModels};contexts.set(key,context);
   const questions=listComposerQuestions(),sources=sourceSelections(context.value,questions),selected=new Set(sources.flatMap(source=>source.questionIds||[])),known=new Set(questions.map(row=>row.id));
-  const summary=selected.size?'<div class="mc-count"><strong>'+selected.size+' 道题目</strong></div><div class="mc-question-actions">'+(!readOnly?UI.btn('重新选择',{onclick:call('mcQuestions',key)}):'')+UI.linkBtn('查看已选',{onclick:call('mcViewQuestions',key)})+'</div>':readOnly?'<span class="mc-note">尚未选择题目</span>':UI.btn('选择题目',{onclick:call('mcQuestions',key)});
+  const summary=selected.size?'<div class="mc-count"><strong>'+selected.size+' 道题目</strong></div><div class="mc-question-actions">'+(readOnly?UI.linkBtn('查看已选',{onclick:call('mcViewQuestions',key)}):UI.btn('调整选择',{onclick:call('mcQuestions',key)}))+'</div>':readOnly?'<span class="mc-note">尚未选择题目</span>':UI.btn('选择题目',{onclick:call('mcQuestions',key)});
   const questionBody='<div class="mc-question-overview">'+summary+'</div>'+([...selected].some(id=>!known.has(id))?'<p class="mc-error">'+(readOnly?'部分已选题目已不可用。':'部分已选题目不可用，请重新选择。')+'</p>':'');
   return ('<div class="model-composer'+(readOnly?' is-readonly':'')+'" data-composer="'+e(key)+'">'+section('攻击方法',methodsPanel(context),!readOnly?UI.btn('添加方法',{onclick:call('mcMethods',key)}):'')+section('题目范围',questionBody)+'</div>').replace(/<button\b(?![^>]*\btype\s*=)/g,'<button type="button"');
 }

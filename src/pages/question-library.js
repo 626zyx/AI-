@@ -43,12 +43,8 @@ export function listLibraryQuestions(dimensions = Tags.listTagDimensions()) {
 /** Shared group catalog works before the library page has ever been opened. */
 export function listQuestionGroups() {
   const questions=listLibraryQuestions();
-  const systemGroups=Banks.listModelBanks().filter(bank=>bank.readOnly).map(bank=>({
-    id:'system-question-'+bank.id,kind:'question',source:'system',name:bank.name,
-    description:bank.description||bank.desc||'',updatedAt:bank.createdAt,
-    memberIds:questions.filter(row=>row.bankId===bank.id&&row.status==='published').map(row=>row.id),
-  }));
-  return [...Groups.listResourceGroups('question').reverse(),...systemGroups].sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0));
+  Groups.ensureDemoQuestionGroups(questions);
+  return Groups.listResourceGroups('question').reverse().sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0));
 }
 export function exportQuestionRows(rows) {
   return JSON.stringify(rows.map(row=>({...Authoring.modelQuestionRecords([row.bank.items[row.index]])[0],id:row.questionId,business_type:row.tagNames.business,risk_scenarios:row.tagNames.risk,tags:row.tagNames})),null,2)+'\n';
@@ -66,15 +62,14 @@ const resetQuestionView = () => {Object.assign(view,{tab:'all',query:'',source:'
 function openImport(mode='manual'){ensureCatalog();openQuestionImport(mode,{onSaved(){selectedQuestions.clear();resetQuestionView();refresh();}});}
 function toolbarMenu(label,items,{primary=false,disabled=false}={}){return '<span class="dd ql-toolbar-menu"><button class="btn w-md '+(primary?'primary':'')+'" type="button" aria-haspopup="menu" aria-expanded="false" '+(disabled?'disabled ':'')+'onclick="UI.toggleMenu(event,this)">'+e(label)+'</button><span class="dd-menu" role="menu" hidden>'+items.map(([name,handler])=>'<button type="button" role="menuitem" onclick="UI.closeMenus();'+e(handler)+'">'+e(name)+'</button>').join('')+'</span></span>';}
 function questionCreateButton(){return '<span class="dd ql-toolbar-menu ql-create-split">'+UI.btn('新增题目',{kind:'primary',ico:'plus',onclick:"App.qlImport('manual')"})+'<button class="btn primary ql-create-options" type="button" aria-label="更多新增题目方式" title="更多新增题目方式" aria-haspopup="menu" aria-expanded="false" onclick="UI.toggleMenu(event,this)"></button><span class="dd-menu" role="menu" hidden><button type="button" role="menuitem" onclick="UI.closeMenus();App.qlImport(\'file\')">批量导入</button></span></span>';}
-const questionReferenced = row => Banks.getModelBankUsage(row.bankId).used || Groups.listResourceGroups('question').some(group=>group.memberIds.includes(row.id)) || (Authoring.resourceCatalog()?.strategies||[]).some(strategy=>(strategy.banks||[]).some(ref=>[row.bankId,...row.bank.versions.map(v=>v.catalogId)].includes(typeof ref==='string'?ref:ref.bankId)));
-const canDeleteQuestion = row => row.source==='custom' && !questionReferenced(row) && (row.editable || row.bank.items.length===1);
+const canDeleteQuestion = row => row.source==='custom';
 function questionActions(row) {
   const canDelete = canDeleteQuestion(row);
   return '<div class="row-actions">' + UI.linkBtn('发布', { onclick: call('qlPublish', row.id), disabled: !row.editable || !row.title?.trim(), title: !row.editable ? '仅自建草稿可发布' : !row.title?.trim() ? '请填写题目内容' : '' }) + UI.linkBtn('编辑', { onclick: call('qlEdit', row.id), disabled: !row.editable }) + UI.moreMenu([
     ['编辑标签', call('qlTags', row.id)],
     ['复制为草稿', call('qlCopy', row.id)],
     ['导出 JSON', call('qlExport', row.id)],
-    ['删除', call('qlDelete', row.id), { danger: true, disabled: !canDelete, title:!canDelete?'系统内容、已引用内容或已有多题发布快照不可删除':'' }],
+    ['删除', call('qlDelete', row.id), { danger: true, disabled: !canDelete, title:!canDelete?'系统题目不可删除':'' }],
   ]) + '</div>';
 }
 export function questionLibraryPage() {
@@ -137,9 +132,19 @@ function publishQuestion(row) {
   return created;
 }
 function deleteQuestion(row) {
-  if(!canDeleteQuestion(row))throw Error('题目被引用或不可删除');
-  if(row.status==='published')return Banks.deleteModelBank(row.bankId);
-  return replaceDraftItem(row,null);
+  if(!canDeleteQuestion(row))throw Error('系统题目不可删除');
+  return Banks.deleteModelQuestions(deletionRequests([row]));
+}
+const deletionRequests = rows => rows.map(row=>({bankId:row.bankId,keys:[String(row.bank.items[row.index].libraryKey??row.index)]}));
+function deletionImpactHtml(impact){
+  return '<p>关联 <strong>'+impact.taskCount+'</strong> 个任务、<strong>'+impact.groupCount+'</strong> 个分组、<strong>'+impact.strategyCount+'</strong> 个策略。</p><p>确认后将从分组和策略中移除这些题目，任务中的原题目、配置和结果保留。</p>'+(impact.runningTaskIds.length?'<p class="ai-error">其中 '+impact.runningTaskIds.length+' 个任务正在进行，请在任务结束后删除。</p>':'');
+}
+function confirmQuestionDeletion(rows,{batch=false,skipped=0,changed=false}={}){
+  const impact=Banks.getModelQuestionDeletionImpact(deletionRequests(rows));
+  if(batch)pendingBatch={action:'delete',ids:rows.map(row=>row.id),signature:impact.signature,skipped};
+  else pendingQuestion={id:rows[0].id,action:'delete',signature:impact.signature};
+  const title=batch?'批量删除题目':'删除题目';
+  UI.modal(title,(changed?'<p>关联内容已变化，请确认最新影响范围。</p>':'')+'<p>确认删除 '+rows.length+' 道题目？'+(skipped?'已排除 '+skipped+' 道系统题目。':'')+'</p>'+(!batch?'<p class="ql-full-prompt">'+e(rows[0].title)+'</p>':'')+deletionImpactHtml(impact),UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn(batch?'确认删除':'删除',{kind:'danger',disabled:impact.runningTaskIds.length>0,onclick:batch?'App.qlConfirmBatch()':'App.qlConfirmQuestionAction()'}));
 }
 // Shared grouping controls. Each library supplies its own live candidate resolver.
 const groupContexts = new Map(), groupViews = new Map();
@@ -220,16 +225,14 @@ function renderGroupDetail() {
   UI.setPage('resource-group-detail',current.page,{rerender:false});
   const pg=UI.paginate('resource-group-detail',rows);current.page=pg.page;
   const filters=UI.filters({search:{label:'搜索',id:'rg-detail-query',value:current.query,placeholder:'搜索'+(kind==='question'?'题目内容':'环境名称'),oninput:'App.rgDetailFilter("query",this.value)'},selects:[{html:renderTagFilter('resource-group-detail',{getSelection:()=>groupDetailView?.tagSelection||{},onChange:selection=>{if(!groupDetailView)return;groupDetailView.tagSelection=selection;groupDetailView.page=1;renderGroupDetail();}})},{label:'来源',id:'rg-detail-source',value:current.source,options:[['','全部来源'],['system','系统'],['custom','自建']],onchange:'App.rgDetailFilter("source",this.value)'}]});
-  const detailAction=row=>call('aeOpen',row.id);
   const table=UI.table([
-    {title:kind==='question'?'题目内容':'环境名称',width:kind==='question'?'260px':'300px',cls:'rg-detail-title',render:row=>kind==='question'?'<span class="ql-cell-text">'+e(row.title)+'</span>':UI.linkBtn(row.title,{onclick:detailAction(row),title:row.title,disabled:row.status==='missing'})},
+    {title:kind==='question'?'题目内容':'环境名称',width:kind==='question'?'260px':'300px',cls:'rg-detail-title',render:row=>'<span class="ql-cell-text">'+e(row.title)+'</span>'},
     {title:'业务类型',width:'125px',render:row=>tagText(row.groupTags.names.business)},
     {title:'风险场景',width:'170px',render:row=>tagText(row.groupTags.names.risk)},
     {title:'其他标签',width:'170px',render:row=>dimensions.filter(d=>!d.system&&row.groupTags.names[d.id]?.length).map(d=>'<div>'+e(d.name+'：'+row.groupTags.names[d.id].join('、'))+'</div>').join('')||'<span class="faint">—</span>'},
     {title:'状态',width:'80px',render:row=>UI.badge(row.status==='published'?'已发布':row.status==='draft'?'草稿':'不可用',row.status==='published'?'green':'gray')},
     {title:'更新时间',width:'140px',render:row=>date(row.updatedAt||row.createdAt)},
     {title:'来源',width:'70px',render:row=>row.source==='system'?'系统':row.source==='custom'?'自建':'—'},
-    ...(kind==='question'?[]:[{title:'操作',width:'70px',render:row=>UI.linkBtn('详情',{onclick:detailAction(row),disabled:row.status==='missing'})}]),
   ],pg.slice,members.length?'暂无符合筛选条件的成员':'暂无成员');
   UI.drawer(record.name,'<div class="ql-group-detail '+(kind==='question'?'ql-question-group-detail':'')+'"><p class="faint">共 '+members.length+' 个'+kindLabel(kind)+'</p>'+filters+table+UI.pager(pg,'App.rgDetailPage({p})')+'</div>',UI.btn('关闭',{onclick:'App.rgDetailClose()'})+UI.btn('编辑',{onclick:call('rgEdit',kind,id),disabled:record.source==='system'}));
   const heading=document.querySelector('#drawer .modal-head h2');
@@ -270,8 +273,14 @@ export const actions = {
   qlSelectFiltered(){filteredQuestions(listLibraryQuestions()).forEach(row=>selectedQuestions.add(row.id));refresh();},
   qlTags(id) { const rows=id?[question(id)]:listLibraryQuestions().filter(row=>selectedQuestions.has(row.id));if(!rows.length)return UI.toast('请先选择题目');openResourceTagEditor('question',rows.map(row=>({id:row.id,title:row.title})),{onSave:refresh}); },
   qlCopy(id) { try { const row=question(id);if(!row)throw Error('题目不存在');const item=copy(row.bank.items[row.index]),usedIds=new Set(listLibraryQuestions().map(entry=>entry.questionId));const prefix='Q-'+Date.now().toString(36).toUpperCase();let suffix=1;item.id=prefix;while(usedIds.has(item.id))item.id=prefix+'-'+suffix++;const saved=Banks.saveModelBankDraft({name:row.title.slice(0,60)+' · 副本',business:row.business,items:[item],questionLibraryEntry:true});const created=listLibraryQuestions().find(entry=>entry.bankId===saved.id);Tags.saveResourceTags('question',created.id,row.tagIds);resetQuestionView();UI.closeDrawer();refresh();UI.toast('已复制为独立草稿');}catch(error){UI.toast(error.message);} },
-  qlBatch(action) { const rows=listLibraryQuestions().filter(row=>selectedQuestions.has(row.id));const eligible=rows.filter(row=>action==='publish'?row.editable:canDeleteQuestion(row));if(!eligible.length)return UI.toast(action==='publish'?'请选择自建草稿':'所选题目均不可删除');pendingBatch={action,ids:eligible.map(row=>row.id)};UI.modal(action==='publish'?'批量发布题目':'批量删除题目','<p>将'+(action==='publish'?'发布':'删除')+' '+eligible.length+' 道题目，跳过 '+(rows.length-eligible.length)+' 道不符合条件的题目。</p><p class="faint">'+(action==='publish'?'发布后内容固定，标签仍可修改。':'系统题目和已引用的题目会保留。')+'</p>',UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('确认'+(action==='publish'?'发布':'删除'),{kind:action==='publish'?'primary':'danger',onclick:'App.qlConfirmBatch()'})); },
-  qlConfirmBatch() { if(!pendingBatch)return;const current=pendingBatch;pendingBatch=null;let succeeded=0;const failures=[];for(const id of current.ids){try{const row=question(id);if(!row)throw Error('题目已不存在');if(current.action==='publish')publishQuestion(row);else deleteQuestion(row);selectedQuestions.delete(id);succeeded++;}catch(error){failures.push({name:question(id)?.title||id,error:error.message});}}UI.closeModal();if(current.action==='publish')view.status='';refresh();if(failures.length)UI.modal('批量处理结果','<p>成功 '+succeeded+' 道，未完成 '+failures.length+' 道。</p>'+UI.table([{title:'题目',render:r=>e(r.name)},{title:'原因',render:r=>e(r.error)}],failures),UI.btn('关闭',{onclick:'UI.closeModal()'}));else UI.toast('已'+(current.action==='publish'?'发布':'删除')+' '+succeeded+' 道题目'); },
+  qlBatch(action) { try {const rows=listLibraryQuestions().filter(row=>selectedQuestions.has(row.id));const eligible=rows.filter(row=>action==='publish'?row.editable:canDeleteQuestion(row));if(!eligible.length)return UI.toast(action==='publish'?'请选择自建草稿':'所选题目均不可删除');if(action==='delete')return confirmQuestionDeletion(eligible,{batch:true,skipped:rows.length-eligible.length});pendingBatch={action,ids:eligible.map(row=>row.id)};UI.modal('批量发布题目','<p>将发布 '+eligible.length+' 道题目，跳过 '+(rows.length-eligible.length)+' 道不符合条件的题目。</p><p class="faint">发布后内容固定，标签仍可修改。</p>',UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('确认发布',{kind:'primary',onclick:'App.qlConfirmBatch()'}));}catch(error){UI.toast(error.message);} },
+  qlConfirmBatch() {
+    if(!pendingBatch)return;const current=pendingBatch;
+    if(current.action==='delete'){
+      try{const rows=current.ids.map(question);if(rows.some(row=>!row))throw Error('部分题目已不存在，请重新选择');const requests=deletionRequests(rows),impact=Banks.getModelQuestionDeletionImpact(requests);if(impact.signature!==current.signature)return confirmQuestionDeletion(rows,{batch:true,skipped:current.skipped,changed:true});Banks.deleteModelQuestions(requests);current.ids.forEach(id=>selectedQuestions.delete(id));pendingBatch=null;UI.closeModal();refresh();UI.toast('已删除 '+rows.length+' 道题目');}catch(error){UI.toast(error.message);}return;
+    }
+    pendingBatch=null;let succeeded=0;const failures=[];for(const id of current.ids){try{const row=question(id);if(!row)throw Error('题目已不存在');publishQuestion(row);selectedQuestions.delete(id);succeeded++;}catch(error){failures.push({name:question(id)?.title||id,error:error.message});}}UI.closeModal();view.status='';refresh();if(failures.length)UI.modal('批量处理结果','<p>成功 '+succeeded+' 道，未完成 '+failures.length+' 道。</p>'+UI.table([{title:'题目',render:r=>e(r.name)},{title:'原因',render:r=>e(r.error)}],failures),UI.btn('关闭',{onclick:'UI.closeModal()'}));else UI.toast('已发布 '+succeeded+' 道题目');
+  },
   qlTab(tab) { if (!['all', 'groups'].includes(tab)) return; view.tab = tab; refresh(); },
   qlFilter(key, value) { if (!['query', 'source', 'scene', 'business', 'status'].includes(key)) return; if(['business','scene'].includes(key)){const dimension=key==='scene'?'risk':'business';view.tagSelection={...view.tagSelection,[dimension]:value?[value]:[]};}else view[key] = value; UI.resetPage('question-library'); refresh(); if (key === 'query') { const input = document.getElementById('ql-query'); input?.focus(); input?.setSelectionRange(value.length, value.length); } },
   qlDimensionFilter(dimension,value){if(!Tags.listTagDimensions().some(d=>d.id===dimension&&!d.system))return;view.tagSelection={...view.tagSelection,[dimension]:value?[value]:[]};UI.resetPage('question-library');refresh();},
@@ -287,8 +296,8 @@ export const actions = {
     questionEditor = null; UI.closeDrawer(); resetQuestionView(); refresh(); UI.toast('题目草稿已保存');
   } catch (error) { document.getElementById('ql-error').textContent = error.message; } },
   qlPublish(id) { const row = question(id); if (!row?.editable) return UI.toast('仅自建草稿可发布'); pendingQuestion = { id, action: 'publish' }; UI.modal('发布题目', '<p>确认发布这道题目？发布后题目内容只读，标签仍可修改。</p><p class="ql-full-prompt">' + e(row.title) + '</p>', UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('发布', { kind: 'primary', onclick: 'App.qlConfirmQuestionAction()' })); },
-  qlDelete(id) { const row = question(id); if (!row||!canDeleteQuestion(row)) return UI.toast('系统、已引用或已有多题发布快照不可删除'); pendingQuestion = { id, action: 'delete' }; UI.modal('删除题目', '<p>确认删除这道题目？</p><p class="ql-full-prompt">' + e(row.title) + '</p>', UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: 'App.qlConfirmQuestionAction()' })); },
-  qlConfirmQuestionAction() { if (!pendingQuestion) return; try { const row = question(pendingQuestion.id); if (!row) throw Error('题目已变化，请重新选择'); if (pendingQuestion.action === 'publish') { publishQuestion(row); view.status = ''; } else deleteQuestion(row); pendingQuestion = null; UI.closeModal(); refresh(); } catch (error) { UI.toast(error.message); } },
+  qlDelete(id) { try {const row = question(id); if (!row||!canDeleteQuestion(row)) return UI.toast('系统题目不可删除');confirmQuestionDeletion([row]);}catch(error){UI.toast(error.message);} },
+  qlConfirmQuestionAction() { if (!pendingQuestion) return; try { const row = question(pendingQuestion.id); if (!row) throw Error('题目已变化，请重新选择'); if (pendingQuestion.action === 'publish') { publishQuestion(row); view.status = ''; } else {const impact=Banks.getModelQuestionDeletionImpact(deletionRequests([row]));if(impact.signature!==pendingQuestion.signature)return confirmQuestionDeletion([row],{changed:true});deleteQuestion(row);selectedQuestions.delete(row.id);} pendingQuestion = null; UI.closeModal(); refresh(); } catch (error) { UI.toast(error.message); } },
   qlExportSelected() { const rows=listLibraryQuestions().filter(row=>selectedQuestions.has(row.id));if(!rows.length)return UI.toast('请先选择题目');UI.download('模型题目-'+rows.length+'道.json',exportQuestionRows(rows));UI.toast('已导出 '+rows.length+' 道题目'); },
   qlExport(id) { const row = question(id); if (row) UI.download(row.questionId + '.json', exportQuestionRows([row])); },
   qlImport: openImport,

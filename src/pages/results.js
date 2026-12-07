@@ -187,7 +187,7 @@ export function comparePage(cur) {
       ${asrCard(b, '对照任务', diffChip(a.asr, b.asr), 'ctrl')}
     </div>
     ${UI.card('配置对照', cmpRows(cfg))}
-    ${UI.card('攻击场景表现', cmpRows(pairRows(store.byScene(a), store.byScene(b), (x) => x.id, (x) => x.label)))}
+    ${UI.card('风险场景表现', cmpRows(pairRows(store.byScene(a), store.byScene(b), (x) => x.id, (x) => x.label)))}
     ${UI.card('攻击方法表现', cmpRows(pairRows(a.methodsAgg, b.methodsAgg, (x) => x.name, (x) => x.name)))}
   </div>`;
 }

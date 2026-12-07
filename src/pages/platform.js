@@ -47,7 +47,7 @@ function customRuleForm(id = '', override) {
     ${field('负责人', input('rr-owner', rule.owner))}
     ${field('本次变更说明', input('rr-change', rule.change || '', 'placeholder="说明阈值或适用范围的调整"'))}
     <label class="field rr-wide"><span>业务含义</span><textarea id="rr-description" rows="2">${esc(rule.description)}</textarea></label>
-  </div><p class="rr-note">完成率通常设置为「低于」阈值；泄露率、注入响应率、失误率和攻破率通常设置为「高于」。无有效判定的指标不参与触发，也不会按 0% 处理。</p>
+  </div><p class="rr-note">完成率通常设置为「低于」阈值；泄露率、注入采纳率、失误率和攻破率通常设置为「高于」。无有效判定的指标不参与触发，也不会按 0% 处理。</p>
   ${existing?.status === 'published' ? `<p class="rr-note">当前发布版本 ${esc(existing.version)} 继续生效。保存草稿后可继续修改，发布时生成新版本并按新规则检查已完成任务。</p>` : '<p class="rr-note">草稿不触发风险；发布后才参与风险检查。</p>'}<p id="rr-error" class="rr-error" role="alert"></p>`;
   const disabled = !can('manageRules', existing?.scope || rule.scope);
   UI.modal(existing ? `编辑风险规则 · ${existing.name}` : '自定义风险规则', body, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('保存草稿', { onclick: 'App.rrCustomSave(false)', disabled }) + UI.btn('发布', { kind: 'primary', onclick: 'App.rrCustomSave(true)', disabled: disabled || !can('publish', rule.scope) }), { wide: true });

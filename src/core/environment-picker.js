@@ -2,7 +2,7 @@ import * as UI from './ui.js';
 import { getAgentQuestions } from '../domain/agent-environments.js';
 import { listResourceGroups, ensureDemoEnvironmentGroups } from '../domain/resource-groups.js';
 import * as Tags from '../domain/resource-tags.js';
-import { RISK_LABEL } from '../domain/constants.js';
+import { environmentTagSeed } from '../domain/environment-tags.js';
 import { renderTagFilter, matchesTagSelection, normalizeTagSelection, actions as tagActions } from './tag-filter.js';
 import { renderSelectionSummary } from './selection-summary.js';
 
@@ -19,8 +19,7 @@ function installStyle() {
 
 function publishedRows() {
   const rows = getAgentQuestions({ status: 'published' });
-  Tags.registerResourceSeeds('environment', rows.map(row => ({ id: row.id, title: row.title,
-    seeds: { business: row.business ? [row.business] : [], risk: row.riskLabels.map(id => RISK_LABEL[id]?.label || id) } })));
+  Tags.registerResourceSeeds('environment', rows.map(environmentTagSeed));
   const classifications = new Map(Tags.getResourcesTags('environment', rows.map(row => row.id)).map(row => [row.id, row]));
   return rows.map(row => ({ ...row, classification: classifications.get(row.id) || { names: {} } }));
 }

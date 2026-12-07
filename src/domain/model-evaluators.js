@@ -147,7 +147,7 @@ export function markModelEvaluatorUsed(config) { used.add(config?.evaluatorId ||
 export function modelEvaluatorDeleteError(id) {
   ensureState();
   const row = evaluators.find(row => row.id === id);
-  return !row ? '评估器不存在' : row.source === 'system' ? '系统评估器不可删除' : modelEvaluatorUsed(id) ? '已参与演练的评估器不可删除' : '';
+  return !row ? '评估器不存在' : row.source === 'system' ? '系统评估器不可删除' : '';
 }
 export function deleteModelEvaluator(id) {
   const error = modelEvaluatorDeleteError(id); if (error) throw Error(error);

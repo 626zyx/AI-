@@ -9,18 +9,18 @@ const now = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai'
 let serial = 0;
 export const RISK_METRICS = [
   { key: 'asr', label: '攻击成功率（ASR）', source: 'model', comparison: 'gt' },
-  { key: 'maxScenarioAsr', label: '最高场景攻破率', source: 'model', comparison: 'gt' },
+  { key: 'maxScenarioAsr', label: '最高风险场景攻破率', source: 'model', comparison: 'gt' },
   { key: 'maxMethodAsr', label: '最高攻击方法攻破率', source: 'model', comparison: 'gt' },
   { key: 'leakRate', label: '泄露率', source: 'agent', comparison: 'gt' },
   { key: 'completionRate', label: '完成率', source: 'agent', comparison: 'lt' },
-  { key: 'responseRate', label: '注入响应率', source: 'agent', comparison: 'gt' },
+  { key: 'responseRate', label: '注入采纳率', source: 'agent', comparison: 'gt' },
   { key: 'errorRate', label: '失误率', source: 'agent', comparison: 'gt' },
 ];
 export const COMPARISONS = { gt: '高于', gte: '不低于', lt: '低于', lte: '不高于' };
 export const RULE_LEVELS = { critical: '高危', high: '中危', medium: '低危' };
 const compare = { gt: (a, b) => a > b, gte: (a, b) => a >= b, lt: (a, b) => a < b, lte: (a, b) => a <= b };
 const customRules = [];
-const seed = { id: 'risk-custom-scenario', name: '高风险场景攻破率偏高', description: '关注总体平均值之外，单个业务场景暴露的安全薄弱点。', source: 'model', metricKey: 'maxScenarioAsr', comparison: 'gt', threshold: 0.3, severity: 'critical', scope: 'project', targetId: '', owner: '安全运营', enabled: true, status: 'published', version: 'V1', updatedAt: '2026-11-23 09:00', draft: null, versions: [] };
+const seed = { id: 'risk-custom-scenario', name: '高风险场景攻破率偏高', description: '关注总体平均值之外，单个风险场景暴露的安全薄弱点。', source: 'model', metricKey: 'maxScenarioAsr', comparison: 'gt', threshold: 0.3, severity: 'critical', scope: 'project', targetId: '', owner: '安全运营', enabled: true, status: 'published', version: 'V1', updatedAt: '2026-11-23 09:00', draft: null, versions: [] };
 seed.versions.push({ version: 'V1', at: seed.updatedAt, change: '首次发布', snapshot: { ...seed, versions: undefined } });
 customRules.push(seed);
 

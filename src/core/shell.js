@@ -34,7 +34,7 @@ function renderHeader(cur) {
     <button class="brand" ${ready ? '' : 'disabled'} onclick="Shell.go('home','home')"><b>AI</b><b class="brand-accent"> Range</b></button>
     <nav class="top-nav" aria-label="平台主导航">${nav}</nav>
     <div class="header-actions">
-      ${loggedIn ? `${ready ? `<button class="guide-button" title="使用指南" aria-label="使用指南" onclick="App.openUserGuide()">${icon('book', 18)}<span>使用指南</span></button><button class="icon-btn bell-btn" title="消息通知" aria-label="消息通知" onclick="Shell.notify()">${icon('bell', 18)}${bellBadge()}</button>` : '<button type="button" class="btn primary" data-demo-login onclick="App.authConnect()">去连接</button>'}${user ? `<div class="header-user"><span>${esc(user.username)}</span><button class="link-btn" data-demo-login onclick="App.authLogout()">退出</button></div>` : ''}` : '<button type="button" class="btn primary header-login" data-demo-login onclick="App.authOpen()">登录</button>'}
+      ${loggedIn ? `${ready ? `<button class="guide-button" title="使用指南" aria-label="使用指南" onclick="App.openUserGuide()">${icon('book', 18)}<span>使用指南</span></button><button class="icon-btn bell-btn" title="消息通知" aria-label="消息通知" onclick="Shell.notify()">${icon('bell', 18)}${bellBadge()}</button>` : '<button type="button" class="btn primary header-connect" data-demo-login onclick="App.authConnect()">去连接</button>'}${user ? `<div class="header-user"><span>${esc(user.username)}</span><button class="link-btn" data-demo-login onclick="App.authLogout()">退出</button></div>` : ''}` : '<button type="button" class="btn primary header-login" data-demo-login onclick="App.authOpen()">登录</button>'}
     </div>`;
 }
 

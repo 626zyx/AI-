@@ -78,7 +78,8 @@ export function saveModelBankDraft(data){
  if(data.id&&!old)throw Error('题库不存在');
  if(old?.readOnly)throw Error('系统题库只读');
  if(old?.status==='published')throw Error('已发布题库不可修改，请创建新版本');
- const merged={...old,...copy(data)},base=old?.versions?.at(-1);
+ const merged={...old,...copy(data)},version=old?.versions?.at(-1);
+ const base=version?{...version,items:version.items.filter((item,index)=>!(old.deletedQuestionKeys||[]).includes(String(item.libraryKey??index)))}:null;
  if(base){
   const baseKeys=new Set(base.items.map(identity));
   const pending=normalizeItems(data.pendingItems??(data.items||old.items||[]).filter(item=>!baseKeys.has(identity(item))));
@@ -129,6 +130,8 @@ export function copyModelBank(id){
  throw Error('题库不支持复制，请新建题库或更新自建题库版本');
 }
 export const getModelBankUsage=id=>Authoring.authoredModelBankUsage(id);
+export const getModelQuestionDeletionImpact=requests=>Authoring.authoredModelQuestionDeletionImpact(requests);
+export const deleteModelQuestions=requests=>Authoring.deleteAuthoredModelQuestions(requests);
 export function deleteModelBank(id){return Authoring.deleteAuthoredModelResource(id);}
 export function exportModelBankJsonl(id,versionOrCatalogId){
  const record=modelRecord(id);if(!record)throw Error('题库不存在');

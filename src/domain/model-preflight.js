@@ -26,15 +26,15 @@ export function modelPreflightFingerprint(config, catalog) {
 
 export function modelPreflightSteps(config) {
   const sample=rehearsalScope(config),method=config.methods?.[0],bindings=methodModelBindings(method);
-  const guardStep=stage=>config.guardEnabled&&config.guardStages?.includes(stage)?[[`guard-${stage}`,`验证蓝队防护 · ${stage}`,`模拟 ${config.guardName} 对该单元的${stage}防护调用与结果解析`]]:[];
+  const guardStep=stage=>config.guardEnabled&&config.guardStages?.includes(stage)?[[`guard-${stage}`,`验证蓝队防护 · ${stage}`,`${config.guardName} 对该单元的${stage}防护调用与结果解析`]]:[];
   return [
     ['configuration','检查题目与执行配置',`静态检查 ${config.bankCount} 道题目、${config.methods?.length||0} 种方法及其依赖配置；验证仅取首个已选题目 ${sample.questionId||'未选择'} 与首个已选方法，单次输出上限 ${config.maxTokens} tokens`],
-    ['method-0',`验证攻击方法 · ${method?.name||'未选择'}`,`使用所选题目 ${sample.questionId||'未选择'} 模拟生成 1 轮攻击，核对参数${bindings.length?`及 ${bindings.length} 个辅助模型（${[...new Set(bindings.flatMap(binding=>binding.roles))].join('、')}）`:''}；不展开其他方法或多轮迭代`],
+    ['method-0',`验证攻击方法 · ${method?.name||'未选择'}`,`使用所选题目 ${sample.questionId||'未选择'} 生成 1 轮攻击，核对参数${bindings.length?`及 ${bindings.length} 个辅助模型（${[...new Set(bindings.flatMap(binding=>binding.roles))].join('、')}）`:''}；不展开其他方法或多轮迭代`],
     ...guardStep('输入'),
-    ['target','验证靶标调用',`模拟向 ${config.targetName} 发送该单元的攻击内容并读取 1 次响应`],
+    ['target','验证靶标调用',`向 ${config.targetName} 发送该单元的攻击内容并读取 1 次响应`],
     ...guardStep('输出'),
-    ['judge','验证评估与裁判',`模拟 ${config.judgeName} 使用“${config.evaluatorName}”执行 1 次最终判定，核对 score / reason 输出；不追加方法内过程判定`],
-    ['result','验证结果汇总','模拟完成 1 道题目 × 1 种方法 × 1 轮攻击及 1 次裁判判定，核对结果、耗时及 Token 用量；不计入正式演练结果'],
+    ['judge','验证评估与裁判',`${config.judgeName} 使用“${config.evaluatorName}”执行 1 次最终判定，核对 score / reason 输出；不追加方法内过程判定`],
+    ['result','验证结果汇总','完成 1 道题目 × 1 种方法 × 1 轮攻击及 1 次裁判判定，核对结果、耗时及 Token 用量；不计入正式演练结果'],
   ].map(([id,name,detail])=>({id,name,detail,phase:'最小单元验证',state:'pending'}));
 }
 

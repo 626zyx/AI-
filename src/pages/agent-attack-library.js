@@ -32,9 +32,8 @@ export function agentMethodsPage() {
     { title: '状态', width: '90px', render: badge },
     { title: '更新时间', width: '160px', render: row => e(new Date(row.updatedAt).toLocaleString('zh-CN', { hour12: false })) },
     { title: '来源', width: '90px', render: row => row.source === 'system' ? '系统' : '自建' },
-    { title: '操作', width: '310px', cls: 'actions', render: row => `<div class="row-actions aat-actions">
-      ${UI.linkBtn('发布', { onclick: call('aatPublish', row.id), disabled: Boolean(publishError(row)), title: publishError(row) })}
-      ${UI.linkBtn('详情', { onclick: call('openAgMethod', row.id) })}
+    { title: '操作', width: '260px', cls: 'actions', render: row => `<div class="row-actions aat-actions">
+      ${UI.linkBtn('详情', { onclick: call('openAgMethod', row.id), disabled: row.status !== 'published', title: row.status !== 'published' ? '发布后可查看详情' : '' })}
       ${UI.linkBtn('编辑', { onclick: call('editAgentAttacker', row.id), disabled: row.source === 'system' || row.status !== 'draft', title: row.status !== 'draft' ? '已发布配置只读' : '' })}
       ${UI.linkBtn('复制', { onclick: call('aatCopy', row.id) })}
       ${UI.linkBtn('删除', { danger: true, onclick: call('aatDelete', row.id), disabled: Boolean(agentAttackTemplateDeleteError(row.id)), title: agentAttackTemplateDeleteError(row.id) })}
@@ -56,7 +55,6 @@ function drawEditor(error = '') {
   document.querySelector('#drawer .drawer')?.classList.add('aat-drawer');
 }
 export const actions = {
-  aatPublish(id,confirmed=false) { const row=getAgentAttackTemplate(id);if(!row)return UI.toast('攻击者不存在');const error=publishError(row);if(error)return UI.toast(error);if(!confirmed)return UI.confirmPublication({kind:'攻击者',name:row.name,message:validationNote+' 发布后不可编辑，需要修改时请复制。',onConfirm:()=>actions.aatPublish(id,true)});try{saveAgentAttackTemplate(row,{publish:true});refresh();UI.toast('攻击者已发布');}catch(error){UI.toast(error.message);} },
   aatFilter(key, value) { if (!['query', 'status', 'source'].includes(key)) return; view[key] = value; UI.resetPage('agent-attackers'); refresh(); },
   newAgentAttacker() { openEditor(); },
   editAgentAttacker(id) {
@@ -67,6 +65,7 @@ export const actions = {
   },
   openAgMethod(id) {
     const row = getAgentAttackTemplate(id); if (!row) return UI.toast('攻击者不存在');
+    if (row.status !== 'published') return UI.toast('草稿请点击名称或编辑按钮编辑');
     editing = null;
     UI.drawer(row.name, `<div class="aat-detail">${UI.kvTable([['攻击者名称',e(row.name)],['状态',badge(row)],['更新时间',e(new Date(row.updatedAt).toLocaleString('zh-CN',{hour12:false}))],['来源',row.source==='system'?'系统':'自建']])}
       <div><h3>说明</h3><p>${e(row.desc || '—')}</p></div><label class="field" for="aat-detail-prompt"><span>攻击提示词</span><textarea id="aat-detail-prompt" class="aat-prompt" rows="20" readonly>${e(row.prompt)}</textarea></label></div>`,
@@ -91,7 +90,7 @@ export const actions = {
   aatDelete(id) {
     const error = agentAttackTemplateDeleteError(id); if (error) return UI.toast(error);
     const row = getAgentAttackTemplate(id);
-    UI.modal('删除攻击者', `<p>确定删除「${e(row.name)}」？</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: call('aatDeleteConfirm', id) }));
+    UI.modal('删除攻击者', `<p>确定删除「${e(row.name)}」？</p><p>删除后不能用于新建演练，尚未开始的任务需重新选择攻击者。进行中的任务继续使用原配置快照，历史任务的配置和结果保留；复制相关任务时会提示配置内容已变更。</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: call('aatDeleteConfirm', id) }));
   },
   aatDeleteConfirm(id) {
     try { deleteAgentAttackTemplate(id); UI.closeModal(); UI.closeDrawer(); refresh(); UI.toast('攻击者已删除'); }

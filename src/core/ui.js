@@ -221,7 +221,7 @@ export const badge = (text, tone = 'gray') => {
   // Metadata is plain text throughout the product. Task states and level mappings
   // use their dedicated renderers instead of this helper.
   const label = ['预置', '内置'].includes(text) ? '系统' : text;
-  return `<span class="metadata-text${['已发布', '已连通', '已发布 · 启用'].includes(label) ? ' metadata-positive' : ''}">${esc(label)}</span>`;
+  return `<span class="metadata-text${['已发布', '已连通', '已发布 · 启用'].includes(label) ? ' metadata-positive' : ['连接异常', '连通失败'].includes(label) ? ' metadata-error' : ''}">${esc(label)}</span>`;
 };
 /* 多标签单元格：最多显示 3 个，其余折成「…」，悬停显示全部 */
 export function tagList(labels, tone = 'gray', max = 3) {

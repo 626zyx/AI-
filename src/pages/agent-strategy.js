@@ -242,7 +242,7 @@ export const actions = {
   delAgStrategy(id) {
     const s = store.getAgentStrategy(id);
     if (!s) return;
-    UI.modal('删除演练策略', `<p>确定删除「${UI.esc(s.name)}」？${s.status === 'published' ? '删除后不可再用于新建或开始演练，待开始任务需重新选择策略；已开始任务及历史记录保留。' : '删除后不可恢复。'}</p>`,
+    UI.modal('删除演练策略', `<p>确定删除「${UI.esc(s.name)}」？${s.status === 'published' ? '删除后不可再用于新建或开始演练，草稿任务需重新选择策略；已开始任务及历史记录保留。' : '删除后不可恢复。'}</p>`,
       `${UI.btn('取消', { onclick: 'UI.closeModal()' })}${UI.btn('删除', { kind: 'danger', onclick: `App.delAgStrategyOk('${id}')` })}`);
   },
   delAgStrategyOk(id) {

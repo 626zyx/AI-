@@ -1,9 +1,11 @@
 /* 数据仓库：唯一的数据出口。
  * 装配数据 provider 与任务服务；页面通过稳定读取和命令契约接入后端。
  * 页面永远通过这里取数，不直接 import data/。 */
-import { tasks as rawTasks } from '../data/tasks.js';
-import { units as rawUnits } from '../data/units.js';
-import { logs as rawLogs } from '../data/logs.js';
+import { tasks as importedModelTasks } from '../data/tasks.js';
+import { units as importedModelUnits } from '../data/units.js';
+import { withModelRoundJudgments } from '../data/model-round-judgments.js';
+import { logs as importedModelLogs } from '../data/logs.js';
+import { modelErrorExampleTasks, modelErrorExampleUnits, modelErrorExampleLogs } from '../data/model-error-example.js';
 import { agentTasks as importedAgentTasks } from '../data/agent-tasks.js';
 import { agentUnits as importedAgentUnits } from '../data/agent-units.js';
 import { sceneBanks } from '../data/scene-banks.js';
@@ -19,6 +21,7 @@ import { MODEL_STATUS } from './constants.js';
 import { methodCatalog, scenes as rawScenes, advbench } from '../data/catalog.js';
 import { taskRepository } from './task-repository.js';
 import { createTaskService } from './task-service.js';
+import { inspectTaskCopyDependencies, captureTaskCopyDependencies } from './task-copy-dependencies.js';
 import { buildModelConfiguration } from './task-configuration.js';
 import { methodModelRoles, methodModelSelection } from './method-model-roles.js';
 import { buildAgentConfiguration } from './agent-configuration.js';
@@ -35,6 +38,9 @@ import { listAuthoredResources } from './resource-authoring.js';
 import { getAgentQuestions } from './agent-environments.js';
 export { roundInfo, roundAnalysis } from './task-rounds.js';
 
+const rawTasks = [...importedModelTasks, ...modelErrorExampleTasks];
+const rawUnits = [...importedModelUnits.map(withModelRoundJudgments), ...modelErrorExampleUnits];
+const rawLogs = { ...importedModelLogs, ...modelErrorExampleLogs };
 
 export const agentConfigurationOf = (data, options = { draft: true }) => buildAgentConfiguration(data, { agents, agentStrategies, models, agentMethods, sceneBanks }, options);
 export { ATTACK_SURFACE_CATALOG };
@@ -81,12 +87,14 @@ const DEMO_AGENT_IDS = new Set(['task-agt-b5-dc-baseline', 'task-agt-b5-dc-unive
 sceneBanks.push(agentMetricExampleBank);
 
 const {
-  projectTask, listTaskTemplates, saveTask, copyTask, startTask, stopTask, deleteTask, restoreTask,
+  projectTask, listTaskTemplates, saveTask, copyTask, previewTaskCopy, startTask, stopTask, deleteTask, restoreTask,
   subscribeTasks, advanceTaskReplay, initializeTaskRuntime,
 } = createTaskService({ modelTasks: rawTasks, modelUnits: rawUnits,
   agentTasks: rawAgentTasks, agentUnits: rawAgentUnits, nowText,
   modelConfiguration: (data, options) => buildModelConfiguration(data, { models, strategies, banks, guards, methods }, options),
   agentConfiguration: (data, options) => buildAgentConfiguration(data, { agents, agentStrategies, models, agentMethods, sceneBanks }, options),
+  copyDependencies: (config, type) => inspectTaskCopyDependencies(config, { models, agents, strategies, banks, guards, methods, agentStrategies }, type),
+  captureCopyDependencies: (config, type) => captureTaskCopyDependencies(config, { models, agents, strategies, banks, guards, methods, agentStrategies }, type),
   captureClassification:(config,options)=>captureTaskClassification(config,{...options,modelBanks:[...banks.filter(bank=>!bank.authoringId),...listAuthoredResources('model')],executionBanks:banks,environmentQuestions:getAgentQuestions({status:'all'}),sceneLabel:value=>sceneLabel(value)==='—'?value:sceneLabel(value)}),
   assertTargetAvailable: (config, type) => {
     if (!config.targetAssetId) return null;
@@ -122,15 +130,24 @@ export function saveModel(data) {
   else models.push({ roles: [], reasoning: false, note: '', ...rec, id: `mdl-u${Date.now().toString(36)}` });
 }
 export function deleteModel(id) {
+  const error = modelDeleteError(id); if (error) throw Error(error);
   const i = models.findIndex((m) => m.id === id);
   if (i >= 0) models.splice(i, 1);
+}
+export function modelDeleteError(id) {
+  const same = value => String(value || '').replace(/^tgt-/, 'mdl-') === id;
+  return taskRepository().list().some(task => {
+    if (!['running', 'starting'].includes(task.status)) return false;
+    const config = task.configSnapshot || task;
+    return [config.targetId, config.judgeId, config.attackerId, config.targetModelId,
+      ...(config.methods || []).flatMap(method => Object.values(method.aux || {}).concat((method.auxiliaryModels || []).map(role => role.id)))].some(same);
+  }) ? '模型正在被运行中的任务使用，请在任务结束后删除' : '';
 }
 /* 某角色下可用的模型：平台管理里配置了该角色的 */
 export const platformModels = () => models.filter(m => m.isCurrentResource!==false&&(m.assetId || !models.some(v => v.assetId === m.id)));
 export const modelsWithRole = (_role) => platformModels().filter(m => m.apiType === 'openai' || !m.apiType);
 
-/* 模型被哪些任务、智能体、策略引用。被引用后接入参数锁定，只能改 API Key（轮换凭据），也不能删除：
- * 已完成任务的结果依赖当时的模型标识与地址，改了会让历史结果无法追溯。 */
+/* 模型引用情况用于展示使用位置；历史使用不阻止删除，运行中的引用另行校验。 */
 export function modelUsage(id) {
   const m = models.find((x) => x.id === id);
   if (!m) return [];
@@ -256,10 +273,16 @@ subscribeTasks(({ id, type }) => { if (type === 'model') rememberModelStrategyUs
 export function deleteStrategy(id) {
   const i = strategies.findIndex((x) => x.id === id);
   if (i >= 0) {
-    if (modelStrategyUsage(id).used) throw new Error('已参与演练的组合攻击策略不可删除');
+    const error = modelStrategyDeleteError(id);
+    if (error) throw new Error(error);
     deletedModelStrategySnapshots.set(id, structuredClone(strategies[i]));
     strategies.splice(i, 1);
   }
+}
+
+export function modelStrategyDeleteError(id) {
+  if (!strategies.some(strategy => strategy.id === id)) return '攻击策略不存在';
+  return '';
 }
 
 export function copyStrategy(id) {
@@ -341,7 +364,7 @@ function decorate(task) {
     ...task,
     ...projection,
     units: own,
-    executionUnits: projection?.executionUnits || own.map((u) => ({ ...u, executionStatus: 'done', roundInfo: roundInfo(task, u) })),
+    executionUnits: projection?.executionUnits || own.map((u) => ({ ...u, executionStatus: u.executionStatus || 'done', roundInfo: roundInfo(task, u) })),
     agg,
     asr: agg.value,
     judged: agg.judged,
@@ -380,6 +403,13 @@ export function getTask(id) {
   return t ? decorate(t) : null;
 }
 
+// Task deletion hides the task entry; completed report evidence remains readable.
+export function getReportTask(id) {
+  const t = rawTasks.find(task => task.id === id) || taskRepository().get(id, { includeDeleted: true });
+  if (t?.objectType !== 'model' || (taskRepository().isDeleted(id) && t.status !== 'done')) return null;
+  return t ? decorate(t) : null;
+}
+
 /* ================================================================ 智能体演练 */
 /* 与模型演练完全分开：独立的资产、题库、任务、单元。
  * 页面仍只通过本文件取数。 */
@@ -405,8 +435,14 @@ export function saveAgent(data) {
 }
 
 export function deleteAgent(id) {
+  const error = agentDeleteError(id); if (error) throw Error(error);
   const i = agents.findIndex((a) => a.id === id);
   if (i >= 0) agents.splice(i, 1);
+}
+export function agentDeleteError(id) {
+  return taskRepository().list('agent').some(task => ['running', 'starting'].includes(task.status)
+    && (task.configSnapshot?.targetId || task.targetId) === id)
+    ? '智能体正在被运行中的任务使用，请在任务结束后删除' : '';
 }
 
 const modelOf = (id) => models.find((m) => m.id === id) || null;
@@ -575,6 +611,12 @@ export function getAgentTask(id) {
   return t ? decorateAgentTask(t) : null;
 }
 
+export function getAgentReportTask(id) {
+  const t = rawAgentTasks.find(task => task.id === id) || taskRepository().get(id, { includeDeleted: true });
+  if (t?.objectType !== 'agent' || (taskRepository().isDeleted(id) && t.status !== 'done')) return null;
+  return t ? decorateAgentTask(t) : null;
+}
+
 export const agentVerdictCountsOf = (t) => agentVerdictCounts(t.units, t.total);
 
 export function getAgentUnit(taskId, unitId) {
@@ -637,7 +679,8 @@ export function agentResultRows() {
 
 /* Agent 演练报告：一任务一份 */
 export function listAgentReports() {
-  return listAgentTasks().filter((t) => t.status === 'done').map((t) => ({
+  const tasks = [...rawAgentTasks.filter(t => DEMO_AGENT_IDS.has(t.id)), ...taskRepository().list('agent', { includeDeleted: true })];
+  return tasks.filter(t => t.status === 'done').map(decorateAgentTask).filter(t => t.status === 'done').map((t) => ({
     id: `agrpt-${t.id}`,
     taskId: t.id,
     name: t.name,
@@ -775,7 +818,7 @@ export function postureReplay() {
     if (uni[i]) agentScript.push(toScript(uni[i], ut));
   }
   for (const task of listAgentTasks().filter(t => t.id.startsWith('task-agt-b5-') && t.status === 'done')) {
-    for (const unit of task.units) agentScript.push({ ...toScript(unit, task), target: task.targetName, evidenceBasis: '语义复核；响应归因疑似' });
+    for (const unit of task.units) agentScript.push({ ...toScript(unit, task), target: task.targetName, evidenceBasis: '语义复核；响应依据产物推断' });
   }
   /* 先播一题攻破的，开场更有张力 */
   agentScript.sort((x, y) => (y.verdict === 'breach') - (x.verdict === 'breach'));
@@ -893,7 +936,8 @@ export function logText(taskId) {
 
 /* 报告：一条任务一份，内容由真实单元生成 */
 export function listReports() {
-  return listTasks().filter((t) => t.status === 'done').map((t) => ({
+  const tasks = [...rawTasks, ...taskRepository().list('model', { includeDeleted: true })];
+  return tasks.filter(t => t.status === 'done').map(decorate).filter(t => t.status === 'done').map((t) => ({
     id: `rpt-${t.id}`,
     taskId: t.id,
     name: t.name,
@@ -906,7 +950,7 @@ export function listReports() {
 }
 
 /* Task service commands are assembled once; pages keep using the store facade. */
-export { listTaskTemplates, saveTask, copyTask, startTask, stopTask, deleteTask, restoreTask, subscribeTasks, advanceTaskReplay, initializeTaskRuntime };
+export { listTaskTemplates, saveTask, copyTask, previewTaskCopy, startTask, stopTask, deleteTask, restoreTask, subscribeTasks, advanceTaskReplay, initializeTaskRuntime };
 
 export function taskEvents(id, type = 'model') {
   const record = taskRepository().get(id);

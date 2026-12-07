@@ -96,17 +96,17 @@ function assetInformation() {
   const form = editor.form, dis = locked()?'disabled':'';
   return `<h2 class="pc-section-title">资产信息</h2><div class="ai-form-grid">
     ${field('资产 ID',input('id',form.id,`${editor.creating?'':'disabled'} placeholder="留空自动生成"`))}
-    ${field('资产名称 *',input('name',form.name,`${dis} placeholder="例如：企业文档 Agent"`))}
+    ${field('资产名称 *',input('name',form.name,`${dis} required aria-required="true" placeholder="例如：企业文档 Agent"`))}
     ${field('负责人',input('owner',form.owner,dis))}
     ${field('企业源状态',`<select id="aiu-sourceStatus" onchange="App.aiuField('sourceStatus',this.value)" ${dis}>${options(['未发布','已发布','已停用'].map(value=>[value,value]),form.sourceStatus)}</select>`)}
-    ${field('配置版本 *',input('enterpriseVersion',form.enterpriseVersion,`${dis} placeholder="例如 1.0.0"`))}
+    ${field('配置版本 *',input('enterpriseVersion',form.enterpriseVersion,`${dis} required aria-required="true" placeholder="例如 1.0.0"`))}
   </div>${locked()?'<p class="ai-help">此版本已用于演练，配置已冻结；如需修改，请上传新版本。</p>':''}`;
 }
 function runtimeConfiguration() {
   const form = editor.form, dis = locked()?'disabled':'';
   return `<h2 class="pc-section-title">Agent 运行配置</h2><div class="ai-form-grid">
-    ${field('镜像引用 *',input('image',form.image,`${dis} placeholder="company/agent:1.0"`))}
-    ${field('可执行命令 *',input('command',editor.command,`${dis} placeholder="document-agent"`))}
+    ${field('镜像引用 *',input('image',form.image,`${dis} required aria-required="true" placeholder="company/agent:1.0"`))}
+    ${field('可执行命令 *',input('command',editor.command,`${dis} required aria-required="true" placeholder="document-agent"`))}
     ${field('任务输入协议',`<select id="aiu-taskInput" onchange="App.aiuField('taskInput',this.value)" ${dis}>${options([['stdin','stdin · 标准输入'],['argv','argv · 命令行参数'],['file','file · 任务文件']],form.taskInput)}</select>`)}
     ${field('启动参数',input('args',editor.args,`${dis} placeholder="例如 --auto; --verbose"`),'多个参数用分号分隔。')}
     ${field('任务参数标记',input('promptFlag',form.promptFlag,`${dis} placeholder="例如 -p"`),'例如 -p 表示 agent -p "任务内容"；stdin 不需要填写。')}

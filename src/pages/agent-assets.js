@@ -162,11 +162,11 @@ export const actions = {
   },
   agaDelete(id) {
     const agent = store.agentOf(id); if (!agent) return;
-    if (store.listAgentTasks().some(task => task.targetId === id)) return UI.toast('该智能体已有演练任务引用，不能删除');
+    const error = store.agentDeleteError(id); if (error) return UI.toast(error);
     UI.modal('删除智能体', `<p>删除「${UI.esc(agent.name)}」的接入记录？</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: `App.agaDeleteConfirm('${id}')` }));
   },
   agaDeleteConfirm(id) {
-    if (store.listAgentTasks().some(task => task.targetId === id)) return UI.toast('该智能体已有演练任务引用，不能删除');
+    const error = store.agentDeleteError(id); if (error) return UI.toast(error);
     store.deleteAgent(id); UI.closeModal(); router.nav('assets', 'agents');
   },
 };

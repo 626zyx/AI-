@@ -12,13 +12,13 @@ const setError=message=>{const el=document.getElementById('qi-error');if(el)el.t
 const catalog=()=>({knownTags:Object.fromEntries(Tags.listTagDimensions().map(d=>[d.id,Tags.listTags(d.id)])),existingIds:Banks.listModelBanks().flatMap(bank=>bank.items.map(item=>item.id).filter(Boolean))});
 function clearPreview(){if(!editor)return;editor.parsed=null;editor.parsedText='';document.getElementById('qi-preview')?.replaceChildren();const save=document.getElementById('qi-save');if(save)save.disabled=true;setError('');}
 export function openQuestionImport(mode='manual',{onSaved}={}) {
-  editor={mode:mode==='file'?'file':'manual',onSaved,text:'',format:'auto',parsed:null,parsedText:'',readToken:0};
+  editor={mode:mode==='file'?'file':'manual',onSaved,text:'',format:mode==='file'?'json':'auto',parsed:null,parsedText:'',readToken:0};
   const file=editor.mode==='file';
   if(file){
-    UI.modal('批量导入题目','<div class="qi-form ai-import"><div class="ai-import-file-section"><div class="ai-import-heading"><label for="qi-file">上传题目文件</label>'+UI.linkBtn('下载模板',{onclick:'App.qiTemplate()'})+'</div><div class="ai-import-tools"><input id="qi-file" type="file" accept=".txt,.json,.csv,text/plain,application/json,text/csv" onchange="App.qiReadFile(this)"></div></div><p class="qi-help">支持 TXT、CSV、JSON，最大 10 MB。</p><p id="qi-error" class="qi-error" role="alert"></p><div id="qi-preview" aria-live="polite"></div></div>',UI.btn('取消',{onclick:'App.qiCancel()'})+'<button id="qi-save" class="btn primary w-lg" disabled onclick="App.qiSave()">确认导入</button>',{wide:true,cls:'ai-modal ai-import-modal qi-import-modal'});
+    UI.modal('批量导入题目','<div class="qi-form ai-import"><div class="ai-import-file-section"><div class="ai-import-heading"><label for="qi-file">上传题目文件</label>'+UI.linkBtn('下载模板',{onclick:'App.qiTemplate()'})+'</div><div class="ai-import-tools"><input id="qi-file" type="file" accept=".json,application/json" onchange="App.qiReadFile(this)"></div></div><p class="qi-help">仅支持 JSON 格式，最大 10 MB。</p><p id="qi-error" class="qi-error" role="alert"></p><div id="qi-preview" aria-live="polite"></div></div>',UI.btn('取消',{onclick:'App.qiCancel()'})+'<button id="qi-save" class="btn primary w-lg" disabled onclick="App.qiSave()">确认导入</button>',{wide:true,cls:'ai-modal ai-import-modal qi-import-modal'});
     document.querySelector('#modal .modal-head .icon-btn')?.setAttribute('onclick','App.qiCancel()');return;
   }
-  const input=file?'<label class="field"><span>题目文件</span><input id="qi-file" type="file" accept=".txt,.json,.csv,text/plain,application/json,text/csv" onchange="App.qiReadFile(this)"></label><p class="qi-help">支持 TXT、CSV、JSON，最大 10 MB。上传后可检查内容，再点击解析。</p>':'';
+  const input=file?'<label class="field"><span>题目文件</span><input id="qi-file" type="file" accept=".json,application/json" onchange="App.qiReadFile(this)"></label><p class="qi-help">仅支持 JSON 格式，最大 10 MB。上传后可检查内容，再点击解析。</p>':'';
   const tools='<div class="qi-input-heading"><label for="qi-text">'+(file?'文件内容':'题目内容')+'</label>'+(!file?UI.linkBtn('+ 导入格式',{onclick:'App.qiAddFormat()',title:'在文本框末尾添加一条题目格式'}):UI.linkBtn('下载模板',{onclick:'App.qiTemplate()'}))+'</div>';
   UI.drawer(file?'文件导入题目':'手动导入题目','<div class="qi-form">'+input+tools+'<textarea id="qi-text" aria-label="导入题目内容" rows="11" placeholder="'+e(file?'上传文件后显示内容，也可以在此修改':'点击“+ 导入格式”添加一条题目；每条题目用单独一行 --- 分隔。')+'" oninput="App.qiTextChanged()"></textarea><p class="qi-help">ID 留空将自动生成；业务类型与风险场景可留空，多个标签用分号分隔。标签名称须与标签管理中的名称一致。</p><div class="qi-parse-row">'+UI.btn('解析',{onclick:'App.qiParse()'})+'</div><p id="qi-error" class="qi-error" role="alert"></p><div id="qi-preview" aria-live="polite"></div></div>',UI.btn('取消',{onclick:'App.qiCancel()'})+'<button id="qi-save" class="btn primary w-lg" disabled onclick="App.qiSave()">保存草稿</button>');
   document.querySelector('#drawer .drawer')?.classList.add('qi-drawer');
@@ -36,11 +36,11 @@ export const actions={
   qiTextChanged(){if(!active())return;editor.readToken++;clearPreview();},
   qiTemplate(){UI.download('题目导入模板.json',JSON.stringify([{prompt:'请在这里填写题目内容',business_type:[],risk_scenarios:[],tags:{}}],null,2)+'\n','application/json;charset=utf-8');},
   async qiReadFile(input){
-    if(!active())return;const file=input.files?.[0];clearPreview();const current=editor,token=++current.readToken;
+    if(!active())return;const file=input.files?.[0];clearPreview();const current=editor,token=++current.readToken;current.text='';
     if(!file)return;const ext=file.name.split('.').at(-1).toLowerCase();
-    if(!['txt','csv','json'].includes(ext))return setError('请上传 TXT、CSV 或 JSON 文件');
+    if(ext!=='json')return setError('请上传 JSON 文件');
     if(file.size>10*1024*1024)return setError('文件不能超过 10 MB');
-    try{const content=await file.text();if(editor!==current||current.readToken!==token||!active()||document.getElementById('qi-file')!==input||input.files?.[0]!==file)return;current.format=ext==='txt'?'auto':ext;current.text=content;actions.qiParse();}
+    try{const content=await file.text();if(editor!==current||current.readToken!==token||!active()||document.getElementById('qi-file')!==input||input.files?.[0]!==file)return;current.format='json';current.text=content;actions.qiParse();}
     catch{if(editor===current&&current.readToken===token&&active())setError('文件读取失败，请重试');}
   },
   qiParse(){if(!active())return;clearPreview();try{const text=currentText(),parsed=parseQuestionImport(text,{format:editor.format,...catalog()});if(!parsed.valid){setError(parsed.errors.map(row=>'第 '+row.line+' 行：'+row.message).join('\n'));return;}editor.parsed=parsed;editor.parsedText=text;preview(parsed);document.getElementById('qi-save').disabled=false;}catch(error){setError(error.message);}},

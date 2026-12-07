@@ -1,5 +1,6 @@
 import { taskTechnicalMetrics } from './recorded-technical-metrics.js';
 import { taskUnitTechnicalMetrics } from './unit-technical-metrics.js';
+import { taskUnitProgress } from './task-progress.js';
 export { taskTechnicalMetrics, parseModelTechnicalLogs } from './recorded-technical-metrics.js';
 
 /* Product preview only: keep unavailable telemetry separate from archived evidence.
@@ -7,11 +8,7 @@ export { taskTechnicalMetrics, parseModelTechnicalLogs } from './recorded-techni
 export function taskOperationalMetrics(task = {}, {recordedOnly=false}={}) {
   const recorded = taskTechnicalMetrics(task);
   const units = task.units || [];
-  const expected = Math.max(Number(task.total) || 0, units.length);
-  const executed = units.filter(unit => {
-    if (unit.executionStatus) return unit.executionStatus === 'done';
-    return recorded.kind === 'agent' ? ['safe', 'breach'].includes(unit.verdict) : typeof unit.judgeSuccess === 'boolean';
-  }).length;
+  const { total: expected, completed: executed } = taskUnitProgress(task);
   if(recordedOnly)return {
     execution:{executed,expected,value:expected?executed/expected:0},
     timing:{totalSeconds:recorded.timing.totalSeconds,unitAverageSeconds:recorded.timing.knownUnits&&recorded.timing.totalSeconds!=null?recorded.timing.totalSeconds/recorded.timing.knownUnits:null,
