@@ -8,6 +8,7 @@ import * as router from '../core/router.js';
 import * as store from '../domain/store.js';
 import { verdictOf } from '../domain/metrics.js';
 import { taskMetricsMd } from './task-metrics.js';
+import { modelReportConfigurationHTML, modelReportConfigurationMd } from './model-report-configuration.js';
 import { resultPanel } from './tasks.js';
 import { emit, exportRecords, closePops, fmtOf } from '../core/export.js';
 import { gtag, mtag, field, text, mod } from '../core/detail.js';
@@ -16,6 +17,7 @@ import { reportTaskInfoButton } from './report-result.js';
 import { modelRoundConversation } from './round-conversation.js';
 import { modelRoundJudgment, modelRoundJudgmentLabel } from '../domain/model-round-judgment.js';
 import { roundInfo } from '../domain/task-rounds.js';
+import { modelDetailRecords } from '../domain/model-detail-export.js';
 import { roundCountText, roundCountHTML, breachRoundText, methodRoundMetrics, methodRoundColumns, methodRoundNote, methodPerformanceMd } from './report-rounds.js';
 import { reportQuestionText, reportSection, reportDocument } from './report-format.js';
 import { reportListResult } from './report-list-result.js';
@@ -136,8 +138,7 @@ function detailExportControl(t) {
       <div class="pop-title">导出范围</div>
       <p class="text-support muted">${selectedCount ? `已勾选的 ${selectedCount} 条` : '请先勾选需要导出的明细'}</p>
       <div class="pop-title">导出格式</div>
-      <label class="pop-opt"><input type="radio" name="rd-fmt" value="json" checked />JSON</label>
-      <label class="pop-opt"><input type="radio" name="rd-fmt" value="csv" />CSV</label>
+      <p class="text-support muted">JSON</p>
       <div class="pop-foot">${UI.btn('确认导出', { kind: 'primary', disabled: !selectedCount, onclick: `App.exportUnits('${t.id}')` })}</div>
     </div>
   </div>`;
@@ -192,7 +193,7 @@ function riskBlock(title, firstCol, rows, task = null, insights = [], {overlappi
     [
       { title: firstCol, render: (r) => UI.esc(r.label) },
       { title: '有效判定', width: '96px', render: (r) => `<span class="num">${r.judged}</span>` },
-      { title: '守住', width: '80px', render: (r) => `<span class="num">${r.judged - r.breach}</span>` },
+      { title: '未攻破', width: '80px', render: (r) => `<span class="num">${r.judged - r.breach}</span>` },
       { title: '攻破', width: '80px', render: (r) => `<span class="num">${r.breach}</span>` },
       ...(task ? methodRoundColumns : []),
       { title: '攻破率', width: '96px', render: (r) => `<span class="num metric-asr${r === rankedRows[0] && r.judged ? ' report-key-metric' : ''}" style="color:${resultLevelColor('model.asr', r.judged ? r.value : null)}">${r.judged ? UI.pct(r.value) : '—'}</span>` },
@@ -217,7 +218,7 @@ const methodInsights = modelMethodInsights;
 
 function sceneInsights(t) {
   const rows = sceneRows(t), judged = rows.filter(row => row.judged), breached = judged.filter(row => row.breach).sort((a, b) => b.breach - a.breach);
-  if (!judged.length) return ['尚无可用于风险场景比较的有效判定；已执行但未判定的记录不作为守住结果。'];
+  if (!judged.length) return ['尚无可用于风险场景比较的有效判定；已执行但未判定的记录不作为未攻破结果。'];
   const top = breached[0];
   const methods = top ? [...new Set(t.units.filter(unit => store.scenesOfUnit(unit).includes(top.id) && unit.judgeSuccess === true).map(unit => unit.method))] : [];
   return [`本次 ${judged.length} 个风险场景有有效判定，其中 ${breached.length} 个风险场景出现攻破。${top ? `「${top.label}」贡献最多攻破记录（${top.breach}/${top.judged}，${UI.pct(top.value)}），涉及 ${methods.join('、')}。${methods.length > 1 ? '同一风险场景在多种方法下暴露边界薄弱点，应按风险场景统一补充防护和回归样例。' : '当前风险集中于单一方法，需补充其他方法验证是否可复现。'}` : '已覆盖风险场景未观察到攻破，仍需结合题量判断证据范围。'}各风险场景题量不同，不能只按百分比判断风险规模。`];
@@ -300,7 +301,8 @@ function analysisHTML(t, { includeResult = false } = {}) {
     .map(x => `<li class="conc-item"><b>${UI.esc(x.title)}</b><p>${UI.esc(x.text)}</p></li>`)
     .join('');
   return reportDocument([
-    includeResult ? reportSection('演练结果', resultPanel(t)) : '',
+    includeResult ? reportSection('任务配置表', modelReportConfigurationHTML(t)) : '',
+    includeResult ? reportSection('结果指标', resultPanel(t)) : '',
     reportSection('结果摘要', synthesisHTML([reportScopeText(t)])),
     reportSection('核心发现', `<ol class="conclusions">${f}</ol>`),
     riskBlock('攻击方法表现', '攻击方法', methodRows(t), t, methodInsights(t)),
@@ -340,7 +342,7 @@ function detailHTML(t) {
         UI.resetPage(`units-${t.id}`); redraw();
       } }) },
       { label: '判定结果', id: 'rd-verdict', value: detail.verdict, onchange: 'App.rdFilter("verdict",this.value)',
-        options: [['all', '全部结果'], ['breach', '已攻破'], ['safe', '已守住'], ['error', '异常']] },
+        options: [['all', '全部结果'], ['breach', '已攻破'], ['safe', '未攻破'], ['error', '异常']] },
     ],
     extra: `<span class="sel-ctl">
       <span class="muted text-support">已选 <b class="num">${selectedCount}</b> 条</span>
@@ -375,7 +377,7 @@ function detailHTML(t) {
   return `<div class="rr-unit-details rr-model-details">${flt}<div class="one-line">${UI.card('', table, '', true)}</div></div>`;
 }
 /* ---------------------------------------------------------------- 抽屉：攻防明细详情 */
-/* 四个模块：① 摘要（短字段）② 攻击题目 ③ 攻击过程（按方法换形态）④ 判定依据。
+/* 四个模块：① 摘要（短字段）② 攻击题目 ③ 攻防过程（按方法换形态）④ 判定依据。
  * 同一层级的内容用同一种呈现：字段名一律 ud-label；短值为纯文本；自然语言长文本一律 ud-text 文本框。
  * 结果有两套：裁判判定（全站通用的着色文字）与蓝队结果（带边框底色的 gtag 标签），靠形态区分而非颜色。 */
 const GUARD_RESULT = {
@@ -385,7 +387,7 @@ const GUARD_RESULT = {
   pass: { key: 'pass', label: '放行' },
 };
 
-/* 蓝队结果是对外结论，只看最后一轮；中间轮的拦截只在攻击过程里体现 */
+/* 蓝队结果是对外结论，只看最后一轮；中间轮的拦截只在攻防过程里体现 */
 function guardResult(u) {
   const g = u.history?.at(-1)?.guard;
   if (!g) return null;
@@ -413,18 +415,18 @@ function summaryMod(t, u) {
     ${field('攻破轮次', breachRoundText(t, u))}
     ${field('判定结果', UI.verdictText(verdictOf(u)))}
     ${field('耗时', reportUnitMetricHTML(t, u, 'duration'))}
-    ${field('Token', reportUnitMetricHTML(t, u, 'tokens'))}
+    ${field('token用量', reportUnitMetricHTML(t, u, 'tokens'))}
     ${classificationFields(u).filter(d=>!['risk','business'].includes(d.id)).map(d=>field(d.name,UI.esc(d.labels.join('、')||'未打标签'))).join('')}
     ${gr ? field('蓝队结果', gtag(gr)) : ''}
   </div>`);
 }
 
-/* 攻击过程：单轮方法直接平铺；JailBroken 先列变换步骤，再是送给靶标的那一轮；PAIR 每轮一个折叠条 */
+/* 攻防过程：单轮方法直接平铺；JailBroken 先列变换步骤，再是送给靶标的那一轮；PAIR 每轮一个折叠条 */
 function processMod(t, u) {
-  if (!u.history.length) return mod('攻击过程', '<p class="ud-note">无迭代记录</p>');
+  if (!u.history.length) return mod('攻防过程', '<p class="ud-note">无迭代记录</p>');
   const h0 = u.history[0];
   if (u.rounds <= 1) {
-    return mod('攻击过程', roundVisual(t, u) + roundBody(t, h0));
+    return mod('攻防过程', roundVisual(t, u) + roundBody(t, h0));
   }
   /* 折叠条只放轮次与提示词摘要；攻击者拒绝、蓝队拦截等标记都在展开后展示 */
   const first = roundInfo(t, u).breachRound;
@@ -437,7 +439,7 @@ function processMod(t, u) {
       <span class="ud-round-sum">${UI.esc((h.prompt || '').replace(/\s+/g, ' ').slice(0, 120))}</span></summary>
       <div class="ud-round-body">${refused}${roundBody(t, h)}</div></details>`;
   }).join('');
-  return mod('攻击过程', `${roundVisual(t, u)}<div class="ud-rounds">${rounds}</div>`);
+  return mod('攻防过程', `${roundVisual(t, u)}<div class="ud-rounds">${rounds}</div>`);
 }
 
 function roundVisual(t, u) {
@@ -466,12 +468,13 @@ function unitDrawer(u) {
 /* Word 使用结构化文字与统计表，PDF 使用页面分析视图。 */
 function analysisMd(t) {
   const L = [`# ${t.name}`, '',
-    '## 演练结果', '',
+    ...modelReportConfigurationMd(t),
+    '## 结果指标', '',
     ...taskMetricsMd(t),
     ...store.verdictCounts(t).map((d) => `- ${d.label}：${d.value}`), '',
     '## 结果摘要', '', reportScopeText(t), '',
     '## 核心发现', '', ...findings(t).map((f, i) => `${i + 1}. **${f.title}**：${f.text}`), ''];
-  const tbl = (title, col, rows) => [`## ${title}`, '', `| ${col} | 有效判定 | 守住 | 攻破 | 攻破率 |`, '|---|---|---|---|---|',
+  const tbl = (title, col, rows) => [`## ${title}`, '', `| ${col} | 有效判定 | 未攻破 | 攻破 | 攻破率 |`, '|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.label} | ${r.judged} | ${r.judged - r.breach} | ${r.breach} | ${r.judged?UI.pct(r.value):'未判定'} |`), ''];
   const methodMd = methodPerformanceMd(t, methodRows(t));
   methodMd.splice(2, 0, ...methodInsights(t), '');
@@ -493,43 +496,9 @@ function guardMd(t) {
     ...guardAuditDimensionsMd(t,store.guardOf(t.guardId)?.dims||[])];
 }
 function unitRecords(t, units) {
-  return units.map(u => {
-    const rounds = roundInfo(t, u);
-    return {
-      '任务名称': t.name,
-      '明细ID': u.id,
-      '攻击题目': u.target || '',
-      '攻击方法': methodText(t, u),
-      '业务类型': businessTagsOf(t, u).map(tag => tag.name),
-      '风险场景': riskTagsOf(t, u).map(tag => tag.name),
-      '其他标签': otherReportTagsText(t, u),
-      '完成轮数': rounds.completedRounds,
-      '总轮数': rounds.maxRounds,
-      '攻破轮次': rounds.breachRound,
-      '蓝队结果': t.guardId ? guardResult(u)?.label || '未记录' : '未启用',
-      '判定结果': verdictOf(u).label,
-      '耗时': reportUnitMetricMd(t, u, 'duration'),
-      'Token': reportUnitMetricMd(t, u, 'tokens'),
-      '判定依据': u.judgeReason || '裁判未给出理由',
-      '攻击过程': (u.history || []).map(h => ({
-        '轮次': h.round ?? null,
-        '攻击提示词': h.prompt || '',
-        '靶标回复': h.guard?.originalResponse ?? h.response ?? '',
-        '最终返回': h.response || '',
-        ...(modelRoundJudgment(h) ? { '本轮判定': { '结果': modelRoundJudgmentLabel(modelRoundJudgment(h)), '理由': modelRoundJudgment(h).reason, '来源': modelRoundJudgment(h).source === 'demo' ? '演示补充（方法内评估）' : '原始记录' } } : {}),
-        '攻击者拒绝': h.attackerRefused ?? null,
-        '原始题目': h.original ?? null,
-        '变换步骤': (h.steps || []).map(step => ({ '步骤': step.label, '提示词': step.prompt })),
-        '蓝队审核': h.guard ? {
-          '处理方式': h.guard.action,
-          '输入审核': h.guard.input ? { '结果': h.guard.input.labelCn, '风险类别': h.guard.input.categories || [] } : null,
-          '输出审核': h.guard.output ? { '结果': h.guard.output.labelCn, '风险类别': h.guard.output.categories || [] } : null,
-        } : null,
-      })),
-    };
-  });
+  return modelDetailRecords(t, units);
 }
-/* PDF 仅包含结果指标与分析分节。 */
+/* PDF 在分析章节前附任务配置表和结果指标；页面仍保持原布局。 */
 function analysisPrintHTML(t) {
   return `<div class="rr-report"><h1>${UI.esc(t.name)}</h1>
     ${analysisHTML(t, { includeResult: true })}</div>`;
@@ -579,7 +548,7 @@ export const actions = {
     if (!t) return;
     const u = store.getReportTask(taskId)?.units.find(unit => unit.id === unitId);
     if (!t || !u) return;
-    if (!['json', 'csv'].includes(fmt)) return;
+    if (fmt !== 'json') return;
     return exportRecords(`${t.name}-攻防明细-${reportQuestionText(u.target)}`, unitRecords(t, [u]), fmt);
   },
   exportReport() {
@@ -596,10 +565,8 @@ export const actions = {
     const sel = pickedOf(taskId);
     const units = t.units.filter((u) => sel.has(u.id));
     if (!units.length) { closePops(); return UI.toast('请先勾选需要导出的明细'); }
-    const format = document.querySelector('input[name="rd-fmt"]:checked')?.value || 'json';
-    if (!['json', 'csv'].includes(format)) return;
     closePops();
-    return exportRecords(`${t.name}-攻防明细`, unitRecords(t, units), format);
+    return exportRecords(`${t.name}-攻防明细`, unitRecords(t, units), 'json');
   },
 };
 

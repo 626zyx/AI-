@@ -1,6 +1,7 @@
 /* A local, configuration-bound rehearsal. It never calls a model or starts a real run. */
+import { validateGuardCapabilities } from './guard-capabilities.js';
 const copy = value => structuredClone(value);
-const modelIdentity = model => model ? Object.fromEntries(['id','assetId','assetVersion','connectionRevision','apiType','apiModel','model','baseUrl','credentialRef','status','sourceStatus','testable'].map(key=>[key,model[key]??null])) : null;
+const modelIdentity = model => model ? Object.fromEntries(['id','assetId','assetVersion','connectionRevision','apiType','apiModel','model','baseUrl','credentialRef','status','sourceStatus','testable','inputModalities'].map(key=>[key,model[key]??null])) : null;
 const embeddingRole = role => /^(嵌入模型|embedding)$/i.test(String(role || '').trim());
 const rehearsalScope = config => ({questionId:config.modelQuestionSnapshots?.[0]?.id||null,bankId:config.modelQuestionSnapshots?.[0]?.bankId||null,methodName:config.methods?.[0]?.name||null,unitCount:1,roundCount:1,judgeCalls:1});
 function methodModelBindings(method) {
@@ -19,7 +20,7 @@ export function modelPreflightFingerprint(config, catalog) {
   const modelIds = [...new Set([config.targetId, config.judgeId, catalog.guards?.find(row=>row.id===config.guardId)?.modelId, ...(config.methods||[]).flatMap(method=>methodModelBindings(method).map(binding=>binding.id))].filter(Boolean))];
   const keys = ['targetId','attackMode','strategyId','banks','modelQuestionSnapshots','methods','guardEnabled','guardId','guardStages','judgeId','evaluatorId','evaluatorSnapshot','concurrency','maxTokens'];
   const guard = catalog.guards?.find(row=>row.id===config.guardId);
-  const payload=JSON.stringify({validation:'single-unit-v1',configuration:Object.fromEntries(keys.map(key=>[key,config[key]??null])),models:modelIds.map(id=>modelIdentity(catalog.models.find(model=>model.id===id))),guard:guard?Object.fromEntries(['id','model','modelId','stages','verdict','integration','mapping','adapter','status'].map(key=>[key,guard[key]??null])):null});
+  const payload=JSON.stringify({validation:'single-unit-v1',configuration:Object.fromEntries(keys.map(key=>[key,config[key]??null])),models:modelIds.map(id=>modelIdentity(catalog.models.find(model=>model.id===id))),guard:guard?Object.fromEntries(['id','model','modelId','stages','auditModalities','riskScope','verdict','integration','mapping','adapter','status'].map(key=>[key,guard[key]??null])):null});
   let hash=2166136261;for(let i=0;i<payload.length;i++)hash=Math.imul(hash^payload.charCodeAt(i),16777619);
   return (hash>>>0).toString(16).padStart(8,'0');
 }
@@ -58,7 +59,7 @@ function stepProblem(step,config,catalog) {
     if(!config.modelQuestionSnapshots?.[0]?.id||!String(config.modelQuestionSnapshots[0].prompt||'').trim()||!config.methods?.length)return '缺少所选题目或攻击方法';
     if(config.guardEnabled&&(!config.guardStages?.length||config.guardStages.some(stage=>!['输入','输出'].includes(stage))))return '请选择有效的蓝队防护位置';
   }
-  if(step.id.startsWith('guard-')){const guard=catalog.guards?.find(row=>row.id===config.guardId);if(!guard||guard.status==='draft')return '防护策略未发布或不可用';if(!guard.builtin){const problem=modelProblem(catalog.models.find(row=>row.id===guard.modelId));if(problem)return '审核模型：'+problem;}}
+  if(step.id.startsWith('guard-')){const guard=catalog.guards?.find(row=>row.id===config.guardId);if(!guard||guard.status==='draft')return '防护策略未发布或不可用';if(guard.modelId||!guard.builtin){const model=catalog.models.find(row=>row.id===guard.modelId),problem=modelProblem(model);if(problem)return '审核模型：'+problem;try{validateGuardCapabilities(guard,model);}catch(error){return error.message;}}}
 
   const bindings=step.id==='configuration'?config.methods.flatMap(method=>methodModelBindings(method)):step.id==='target'?[{id:config.targetId,roles:['靶标']}]:step.id==='judge'?[{id:config.judgeId,roles:['裁判']}]:step.id.startsWith('method-')?methodModelBindings(config.methods[Number(step.id.slice(7))]):[];
   for(const {id,roles} of bindings){

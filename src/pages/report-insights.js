@@ -190,5 +190,5 @@ export function reportUnitMetricMd(task, unit, key) {
 }
 export const reportUnitMetricColumns = task => [
   { title: '耗时', width: '110px', render: unit => reportUnitMetricHTML(task, unit, 'duration') },
-  { title: 'Token', width: '100px', render: unit => reportUnitMetricHTML(task, unit, 'tokens') },
+  { title: 'token用量', width: '100px', render: unit => reportUnitMetricHTML(task, unit, 'tokens') },
 ];

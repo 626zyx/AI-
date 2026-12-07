@@ -23,7 +23,7 @@ const publishError = q => isGenerating(q) ? generationHint : q.source !== 'custo
 export function registerEnvironmentTags() {
   const rows=getAgentQuestions({status:'all'}).reverse().sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
   Tags.registerResourceSeeds('environment',rows.map(environmentTagSeed),{replace:true});
-  return rows.map(q=>({...q,updatedAt:[q.updatedAt,Tags.getResourceTagsEditedAt('environment',q.id)].sort().at(-1)})).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
+  return rows.map(q=>({...q,updatedAt:UI.latestTimestamp(q.updatedAt,Tags.getResourceTagsEditedAt('environment',q.id))})).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
 }
 const tagText = (question,dimension) => question.classification.names[dimension].join('、') || '—';
 const cellText = (value,cls='') => `<span class="ae-cell-text ${cls}" title="${UI.esc(value)}">${UI.esc(value)}</span>`;
@@ -53,7 +53,7 @@ function renderTable(rows, dimensions) {
     { title:'风险场景', width:'190px', render:q=>cellText(tagText(q,'risk'),'ae-managed-tags') },
     { title:'其他标签',width:'180px',render:q=>cellText(otherTagText(q,dimensions)) },
     { title:'状态', width:'85px', render:q=>UI.badge(isGenerating(q)?'生成中':q.status==='draft'?'草稿':'已发布',isGenerating(q)?'blue':q.status==='draft'?'gray':'green') },
-    { title:'更新时间', width:'110px', render:q=>UI.esc(q.updatedAt?new Date(q.updatedAt).toLocaleDateString('zh-CN'):'—') },
+    { title:'更新时间', width:'180px', render:q=>UI.esc(UI.formatDateTime(q.updatedAt)) },
     { title:'操作', width:'235px', render:q=>`<div class="row-actions">${UI.linkBtn('发布',{onclick:`App.sbPublish('${q.id}')`,disabled:Boolean(publishError(q)),title:publishError(q)})}${UI.linkBtn('详情',{onclick:`App.aeOpen('${q.id}')`,disabled:q.status!=='published',title:q.status!=='published'?'发布后可查看详情':''})}${UI.linkBtn('编辑',{onclick:`App.aeOpen('${q.id}')`,disabled:q.status!=='draft'||q.source!=='custom'})}${isGenerating(q)?UI.linkBtn('更多',{disabled:true,title:generationHint}):UI.moreMenu([['编辑标签',`App.sbEditTags('${q.id}')`],['复制为草稿',`App.aeCopy('${q.id}')`],['导出 ZIP',`App.aeExport('${q.id}')`],['删除',`App.aeDelete('${q.id}')`,{danger:true,disabled:!!agentQuestionDeleteError(q.id),title:agentQuestionDeleteError(q.id)}]])}</div>` },
   ];
   return UI.table(columns,pg.slice,view.status==='draft'?'暂无匹配草稿，可导入文件包或生成草稿':'暂无匹配环境')+renderSelectionFooter({onSelectFiltered:'App.sbSelectMatching()',filteredCount:rows.filter(q=>!isGenerating(q)).length,pager:UI.pager(pg,"UI.setPage('agent-environments',{p})")});

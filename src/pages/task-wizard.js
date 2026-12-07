@@ -735,7 +735,7 @@ function renderChoicePicker() {
       {title:'说明', render:row=>UI.esc(row.desc||row.description||'—')},
     ] : []),
     {title:'状态',width:'90px',render:()=>UI.badge('已发布')},
-    ...(key!=='guardId' ? [{title:'更新时间',width:'150px',render:row=>UI.esc(row.updatedAt||row.publishedAt||'—')}] : []),
+    ...(key!=='guardId' ? [{title:'更新时间',width:'180px',render:row=>UI.esc(UI.resourceUpdatedTime({...row,updatedAt:row.updatedAt||row.publishedAt}))}] : []),
     ...(key!=='strategyId' ? [{title:'来源',width:'80px',render:row=>row.builtin===true||row.source==='system'?'系统':'自建'}] : []),
   ];
   return UI.table(columns,pg.slice,'没有符合条件的资源') + UI.pager(pg,'App.twPickPage({p})');

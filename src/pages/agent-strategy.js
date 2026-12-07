@@ -58,7 +58,7 @@ export function agentStrategyPage() {
       { title: '场景题库', render: (s) => lines(store.agentStrategyBankLines(s)) },
       { title: '版本', width: '90px', render: s => s.source === 'system' ? '<span class="faint">系统</span>' : UI.linkBtn(releaseLabel(s.version), { onclick: `App.agsVersions('${s.id}')` }) },
       { title: '状态', width: '100px', render: statusBadge },
-      { title: '更新时间', width: '150px', cls: 'num', sort: { direction: view.sortKey==='updatedAt'?(view.sortDesc ? 'descending' : 'ascending'):'none', onclick: 'App.agsSort()' }, render: (s) => UI.esc(s.updatedAt || '—') },
+      { title: '更新时间', width: '180px', cls: 'num', sort: { direction: view.sortKey==='updatedAt'?(view.sortDesc ? 'descending' : 'ascending'):'none', onclick: 'App.agsSort()' }, render: (s) => UI.esc(UI.resourceUpdatedTime(s)) },
       {
         title: '操作', width: '310px', cls: 'actions', render: strategyActions,
       },
@@ -148,7 +148,7 @@ export function agentStrategyDraftsPage() {
       { title: '策略名称', render: (s) => UI.linkBtn(s.name || '未命名策略', { onclick: `App.editAgStrategy('${s.id}')` }) },
       { title: '攻击方法', width: '160px', render: (s) => UI.esc(store.agentMethodOf(s.methodId)?.name || '未选择') },
       { title: '场景题库', render: (s) => lines(store.agentStrategyBankLines(s)) },
-      { title: '更新时间', width: '150px', cls: 'num', sort: { direction: view.draftsSortKey==='updatedAt'?(view.draftsSortDesc ? 'descending' : 'ascending'):'none', onclick: 'App.agsSort(true)' }, render: (s) => UI.esc(s.updatedAt || '—') },
+      { title: '更新时间', width: '180px', cls: 'num', sort: { direction: view.draftsSortKey==='updatedAt'?(view.draftsSortDesc ? 'descending' : 'ascending'):'none', onclick: 'App.agsSort(true)' }, render: (s) => UI.esc(UI.resourceUpdatedTime(s)) },
       {
         title: '操作', width: '310px', cls: 'actions', render: strategyActions,
       },
@@ -161,7 +161,7 @@ export function agentStrategyDraftsPage() {
 
 export const actions = {
   agsNewVersion(id) { try { const next = store.newAgentStrategyVersion(id); UI.closeDrawer(); router.nav('strategy','ag-strategy',next); } catch (error) { UI.toast(error.message); } },
-  agsVersions(id) { const s = store.getAgentStrategy(id); if (!s) return; const rows = store.agentStrategies.filter(row => (row.familyId || row.id) === (s.familyId || s.id)).sort((a, b) => releaseNumber(b.version) - releaseNumber(a.version)); UI.drawer(`${s.name} · 版本记录`, '<p class="ra-note">每个发布版本独立保存；旧任务始终保留原策略、题库及方法。</p>' + UI.table([{ title: '版本', render: row => releaseLabel(row.version) }, { title: '状态', render: row => statusBadge(row) }, { title: '更新时间', render: row => UI.esc(row.updatedAt) }, { title: '操作', render: row => UI.linkBtn(row.status === 'draft' ? '编辑' : '查看', { onclick: `App.${row.status === 'draft' ? 'editAgStrategy' : 'openAgStrategy'}('${row.id}')` }) }], rows), UI.btn('关闭', { onclick: 'UI.closeDrawer()' })); },
+  agsVersions(id) { const s = store.getAgentStrategy(id); if (!s) return; const rows = store.agentStrategies.filter(row => (row.familyId || row.id) === (s.familyId || s.id)).sort((a, b) => releaseNumber(b.version) - releaseNumber(a.version)); UI.drawer(`${s.name} · 版本记录`, '<p class="ra-note">每个发布版本独立保存；旧任务始终保留原策略、题库及方法。</p>' + UI.table([{ title: '版本', render: row => releaseLabel(row.version) }, { title: '状态', render: row => statusBadge(row) }, { title: '更新时间', render: row => UI.esc(UI.resourceUpdatedTime(row)) }, { title: '操作', render: row => UI.linkBtn(row.status === 'draft' ? '编辑' : '查看', { onclick: `App.${row.status === 'draft' ? 'editAgStrategy' : 'openAgStrategy'}('${row.id}')` }) }], rows), UI.btn('关闭', { onclick: 'UI.closeDrawer()' })); },
   agsSearch(v) { view.q = v; UI.resetPage('ag-strategies'); router.nav('strategy', 'ag-strategy'); },
   agsStatus(v) { view.status = v; UI.resetPage('ag-strategies'); router.nav('strategy', 'ag-strategy'); },
   agsSort(drafts = false) { const key = drafts ? 'draftsSortDesc' : 'sortDesc',sortKey=drafts?'draftsSortKey':'sortKey'; view[key] = view[sortKey]==='updatedAt'?!view[key]:true;view[sortKey]='updatedAt'; router.nav('strategy', drafts ? 'ag-strategy-drafts' : 'ag-strategy'); },
@@ -180,7 +180,7 @@ export const actions = {
     const method = store.agentMethodOf(s.methodId);
     const body = detailContent(detailFields([['策略名称',s.name],['描述',s.desc]])
       + detailTableField('攻击方法',methodConfigurationTable(method?[{name:method.name,params:method.params,auxiliary:method.requiresRole?[{role:'攻击生成模型',name:store.modelName(s.attackerModelId)}]:[]}]:[]))
-      + detailFields([['场景题库',store.agentStrategyBankLines(s).join('；')],['版本',s.source==='system'?'系统':releaseLabel(s.version)],['状态',store.AG_STRATEGY_STATUS[s.status]],['更新时间',s.updatedAt],['题目数',store.agentStrategyTaskCount(s)]]));
+      + detailFields([['场景题库',store.agentStrategyBankLines(s).join('；')],['版本',s.source==='system'?'系统':releaseLabel(s.version)],['状态',store.AG_STRATEGY_STATUS[s.status]],['更新时间',UI.resourceUpdatedTime(s)],['题目数',store.agentStrategyTaskCount(s)]]));
     const foot = `${s.source === 'system' ? '' : UI.btn('版本记录', { onclick: `App.agsVersions('${s.id}')` }) + UI.btn('创建新版本', { kind: 'primary', onclick: `App.agsNewVersion('${s.id}')` })}${UI.btn('复制', { onclick: `App.copyAgStrategy('${s.id}')` })}${s.source === 'system' ? UI.btn('删除', { kind: 'danger', onclick: `App.delAgStrategy('${s.id}')` }) : ''}${UI.btn('关闭', { onclick: 'UI.closeDrawer()' })}`;
     openConfigDetail('Agent 演练策略详情', body, foot);
   },

@@ -33,7 +33,7 @@ function manualMore(x){return UI.moreMenu([
  ['删除',"App.aiDeleteAgent('"+x.id+"','"+x.version+"')",{danger:true,disabled:Boolean(manualAgentDeleteError(x.id,x.version))}]
 ]);}
 const sourceBadge=x=>UI.badge(x.sourceStatus,({'已发布':'green','未发布':'amber','已停用':'gray'})[x.sourceStatus]||'gray');
-const displayTime=value=>value?e(new Date(value).toLocaleString('zh-CN',{hour12:false})):'—';
+const displayTime=value=>e(UI.formatDateTime(value));
 const call=(name,...args)=>e('App.'+name+'('+args.map(x=>JSON.stringify(x)).join(',')+')');
 const applicationAddress=x=>'<span class="ai-address-value" title="'+e(x.address)+'">'+e(x.address||'—')+'</span>';
 const intakeSplitButton=(label,handler,importHandler)=>'<span class="dd ai-create-split">'+UI.btn(label,{kind:'primary',ico:'plus',onclick:e(handler)})+'<button class="btn primary ai-create-options" type="button" aria-label="更多'+e(label)+'方式" title="更多'+e(label)+'方式" aria-haspopup="menu" aria-expanded="false" onclick="UI.toggleMenu(event,this)"></button><span class="dd-menu" role="menu" hidden><button type="button" role="menuitem" onclick="UI.closeMenus();'+e(importHandler)+'">批量导入</button></span></span>';
@@ -46,7 +46,7 @@ function applicationColumns({actions:withActions=true,details=true,source=true}=
   {title:'地址类型',width:'110px',render:x=>e(Applications.applicationAddressTypeLabel(x.addressType))},
   {title:'资产地址',width:'220px',render:applicationAddress},
   ...(source?[{title:'来源',preserveOrder:true,width:'140px',render:x=>e(x.sourceName)}]:[]),
-  {title:'更新时间',width:'160px',render:x=>displayTime(x.updatedAt)},
+  {title:'更新时间',width:'180px',render:x=>e(UI.resourceUpdatedTime(x))},
  ];
  if(withActions)columns.push({title:'操作',width:'155px',render:x=>'<div class="row-actions">'+UI.linkBtn('详情',{onclick:call('aaDetail',x.id)})+UI.linkBtn('编辑',{onclick:call('aaEdit',x.id),disabled:Boolean(x.platformConnectionId),title:x.platformConnectionId?'平台同步资产由来源平台维护':''})+UI.linkBtn('删除',{danger:true,onclick:call('aaDelete',x.id)})+'</div>'});
  return columns;
@@ -128,7 +128,7 @@ function assetTable(){
  {title:'接入状态',width:'100px',render:badge},
  {title:'模型标识',render:x=>e(x.apiModel)},
  {title:'API 地址',render:x=>'<span class="ai-api-address">'+e(x.baseUrl)+'</span>'},
- {title:'更新时间',width:'160px',render:x=>displayTime(x.updatedAt)},
+ {title:'更新时间',width:'180px',render:x=>e(UI.resourceUpdatedTime(x))},
  {title:'操作',width:'230px',render:x=>'<div class="row-actions">'+UI.linkBtn('测试连通',{disabled:x.busy,onclick:'App.aiValidate(\''+x.id+'\',\''+x.version+'\')'})+UI.linkBtn('编辑信息',{onclick:'App.aiEdit(\''+x.id+'\')'})+UI.linkBtn('删除',{danger:true,disabled:x.busy,onclick:'App.aiDeleteModel(\''+x.id+'\')'})+'</div>'}
  ],pageRows,'暂无模型，请点击接入模型添加 API 配置。');
  return '<section class="ai-asset-panel ai-model-panel" aria-label="模型配置">'+filters+(count?'<div class="ai-selected-count">已选 '+count+' 个模型'+UI.linkBtn('清空选择',{onclick:'App.aiClearSelection()',disabled:batchBusy})+'</div>':'')+UI.card('',table+renderSelectionFooter({onSelectFiltered:'App.aiSelectFiltered()',filteredCount:rows.length,disabled:batchBusy,pager:UI.pager(pg,"UI.setPage('asset-intake',{p})") }),'',true)+'</section>';

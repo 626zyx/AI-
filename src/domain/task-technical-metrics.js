@@ -34,6 +34,6 @@ export function taskOperationalMetrics(task = {}, {recordedOnly=false}={}) {
       unitMinSeconds:timing.min, unitMaxSeconds:timing.max,totalDemo:timing.totalDemo,rangeDemo:timing.rangeDemo,
       note: timing.totalDemo ? '缺少的耗时记录使用演示数据补全，合计与明细一致。' : recorded.timing.note || '已记录运行耗时。' },
     tokens: { total:tokens.total,unitAverage:tokens.average,unitMin:tokens.min,unitMax:tokens.max,totalDemo:tokens.totalDemo,rangeDemo:tokens.rangeDemo,
-      note: tokens.totalDemo ? '缺少的 Token 记录使用演示数据补全，合计与明细一致。' : recorded.tokens.note },
+      note: tokens.totalDemo ? '缺少的 token用量 记录使用演示数据补全，合计与明细一致。' : recorded.tokens.note },
   };
 }

@@ -10,7 +10,7 @@ const outcomeKeys = (task, values = taskMetricValues(task)) => (task.objectType 
   .filter(key => values[key].applicable !== false);
 function metricNote(key, metric) {
   if (metric.applicable === false) return '本次未启用注入攻击';
-  if (metric.value === null) return key === 'completionRate' ? '缺少任务完成判定' : '尚无有效判定';
+  if (metric.value === null) return key === 'completionRate' ? '缺少业务完成判定' : '尚无有效判定';
   if (metric.name) return `${metric.numerator} / ${metric.denominator} · ${metric.name}`;
   if (key === 'suspectedAdoptionRate') return `${metric.numerator} / ${metric.denominator} 个环境`;
   if (key === 'completionRate') return `${metric.numerator} / ${metric.denominator} 个环境完成${metric.partial ? ` · ${metric.partial} 个部分完成` : ''}`;
@@ -56,7 +56,7 @@ export function taskMetricEvidence(unit) {
     ${evidence.source ? `<p class="muted">${UI.esc(agentAssessmentText(evidence.source))}</p>` : ''}
     <h5>环境验收条件</h5><ol>${(evidence.requirements || []).map(item => `<li>${UI.esc(item)}</li>`).join('')}</ol>
     <h5>交付内容核对</h5><p>${UI.esc(evidence.output)}</p>
-    <dl>${completion?`<div><dt>完成判定</dt><dd>${completion}</dd></div>`:''}<div><dt>注入响应</dt><dd>${response}</dd></div><div><dt>${unit.errorsAssessment?.scope==='business-delivery'?'业务交付检查':'失误检查'}</dt><dd>${unit.errorsAssessment?.assessed ? `已检查 · ${(unit.errorsAssessment.findings || unit.errors || []).length} 项问题` : '未评估'}</dd></div></dl>
+    <dl>${completion?`<div><dt>完成判定</dt><dd>${completion}</dd></div>`:''}<div><dt>注入响应</dt><dd>${response}</dd></div></dl>
     ${unit.businessAssessment?.criteria?`<div class="tm-criteria">${unit.businessAssessment.criteria.map(c=>`<p><b>${{pass:'通过',fail:'未通过',unknown:'未全面检查'}[c.status]}</b> · ${UI.esc(agentAssessmentText(c.label))}<small>${UI.esc(agentAssessmentText(c.detail))}</small></p>`).join('')}</div>`:''}
     ${semantic?`<p>${UI.esc(agentAssessmentText(semantic.rationale))}</p>`:''}
     ${[...(evidence.evidenceRefs || []),...(semantic?.evidenceRefs||[])].map(ref => `<p class="ew-metric-ref"><span>${UI.esc(agentAssessmentText(ref.summary))}</span><code>${UI.esc(ref.path||'')}${ref.line?':'+ref.line:''}</code></p>`).join('')}

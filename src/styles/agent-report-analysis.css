@@ -8,19 +8,8 @@
 .report-injection-body { padding:16px 0 4px; }
 .report-question .report-injection-body p { margin:8px 0; }
 .report-injection-body .ud-field { margin-bottom:14px; }
-.agent-error-framework { margin-top:24px; }
-.agent-error-framework .rr-note { margin-bottom:12px; }
-.agent-error-framework-scroll { overflow-x:auto; }
-.agent-error-matrix { min-width:600px; }
-.agent-error-matrix th:not(:first-child),.agent-error-matrix td:not(:first-child) { text-align:center; }
-.agent-error-matrix th:first-child { width:230px; text-align:left; white-space:normal; }
-.agent-error-matrix tbody th { background:transparent; color:var(--text); font-weight:500; }
-.agent-error-matrix .error-type-description { display:block; color:var(--text-faint); font-size:var(--t-caption); line-height:1.6; margin-top:4px; max-width:230px; }
-.error-observation { display:inline-flex; align-items:center; justify-content:center; min-width:36px; padding:3px 8px; border-radius:4px; color:#875b2e; background:#fcf4e9; font-variant-numeric:tabular-nums; }
-.error-unrecorded { color:#98a4b2; }
+.agent-assessment-title { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 @media print {
   .report-injection-body { display:block !important; }
   .report-injection { break-inside:auto; }
-  .agent-error-framework-scroll { overflow:visible; }
-  .agent-error-matrix { min-width:0; }
 }

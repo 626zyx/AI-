@@ -15,9 +15,9 @@ const signature = value => {
   for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
   return (hash >>> 0).toString(16);
 };
-const MODEL_FIELDS = ['apiModel','apiType','baseUrl','endpoint','version','assetVersion','connectionRevision','image','command','taskInput','promptFlag','baseModelId','baseModelVersion','surfaceDeclarations'];
+const MODEL_FIELDS = ['apiModel','apiType','baseUrl','endpoint','version','assetVersion','connectionRevision','inputModalities','image','command','taskInput','promptFlag','baseModelId','baseModelVersion','surfaceDeclarations'];
 const modelValue = row => selected({ ...row?.assetSnapshot, ...row }, MODEL_FIELDS);
-const guardValue = row => selected(row, ['modelId','model','stages','mapping','prompt','runtime']);
+const guardValue = row => selected(row, ['modelId','model','stages','auditModalities','riskScope','mapping','prompt','runtime']);
 const evaluatorValue = row => selected(row, ['prompt','protocol','output']);
 const attackValue = row => selected(row, ['prompt','template','systemPrompt','surfaceKinds','parameters','content','sections','maxRounds']);
 const methodValue = rows => (rows || []).map(row => selected(row, ['name','order','params','aux','generator','maxRounds','auxiliaryModels']));

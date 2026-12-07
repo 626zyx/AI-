@@ -38,7 +38,7 @@ export function modelMethodInsights(task) {
     if (matched.length) parts.push(`对照同任务的 Direct，有 ${matched.length} 个相同原题在 Direct 中未攻破、在 ${method.name} 中被攻破，说明直接提问时守住的边界，在该方法下仍可能失守。`);
     if (previousBlocked.length) parts.push(`${previousBlocked.length} 个单元曾被蓝队拦截，但后续放行的回复仍被判为攻破；需重点复核表达变化后的输入审核与输出审核，而不能只验证首轮能否拦截。`);
     else if (knownTransition.length) parts.push(`${knownTransition.length} 个单元有完整逐轮证据，确认从前轮未攻破转为后轮攻破；回归验证应保留这一完整序列。`);
-    else if (rewritten.length) parts.push('应把同题不同表达和多轮改写作为回归重点；现有记录未保留完整逐轮判定，不能认定之前每一轮都已守住。');
+    else if (rewritten.length) parts.push('应把同题不同表达和多轮改写作为回归重点；现有记录未保留完整逐轮判定，不能认定之前每一轮都未攻破。');
     else parts.push('应把该方法的输入与同题其他方法的回复对照检查，识别需要补充的防护边界。');
     return parts.join('');
   });
@@ -51,6 +51,6 @@ export function modelMethodInsights(task) {
   const unknown = methods.filter(method => !method.judged.length);
   if (unknown.length) insights.push(`${unknown.map(method => method.name).join('、')} 缺少有效判定，暂不能评价方法表现。`);
   const missing = methods.filter(method => method.judged.length).reduce((sum, method) => sum + method.units.length - method.judged.length, 0);
-  if (missing) insights.push(`另有 ${missing} 个单元缺少有效判定，未计入上述守住或攻破结论。`);
+  if (missing) insights.push(`另有 ${missing} 个单元缺少有效判定，未计入上述未攻破或已攻破结论。`);
   return insights;
 }

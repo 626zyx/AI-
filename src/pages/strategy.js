@@ -1,5 +1,5 @@
 /* 策略中心：攻击策略 / 防护策略 */
-import { guardStrategyPage, actions as guardStrategyActions } from './guard-strategies.js';
+import { guardStrategyPage, openGuardDetail, actions as guardStrategyActions } from './guard-strategies.js';
 export { guardStrategyPage };
 import { icon } from '../core/icons.js';
 import * as UI from '../core/ui.js';
@@ -14,7 +14,7 @@ const sView = { q: '', status: 'all' };
 function attackMethodSummary(strategy) {
   const names = strategy.methods.map(method => method.name);
   const summary = names.slice(0, 3).join(' · ') + (names.length > 3 ? ' · …' : '');
-  return `<span class="mono text-support" title="${UI.esc(names.join(' · '))}">${UI.esc(summary || '—')}</span>`;
+  return `<span title="${UI.esc(names.join(' · '))}">${UI.esc(summary || '—')}</span>`;
 }
 
 export function attackStrategyPage({ embedded = false } = {}) {
@@ -41,7 +41,7 @@ export function attackStrategyPage({ embedded = false } = {}) {
       { title: '攻击方法', render: attackMethodSummary },
       { title: '攻击题目', render: (s) => `<div class="cfg-lines">${store.strategyBankLines(s).map((line) => `<div>${UI.linkBtn(line.replace(/^单独选择·(\d+)道$/, '已选择$1道'),{onclick:`App.sgQuestions('${s.id}')`})}</div>`).join('') || '—'}</div>` },
       { title: '状态', width: '100px', render: (s) => UI.badge(store.STRATEGY_STATUS[s.status], s.status === 'published' ? 'blue' : 'gray') },
-      { title: '更新时间', width: '150px', cls: 'num', render: (s) => UI.esc(s.updatedAt) },
+      { title: '更新时间', width: '180px', render: (s) => UI.esc(UI.resourceUpdatedTime(s)) },
       {
         title: '操作', width: '260px', cls: 'actions',
         render: (s) => `<div class="row-actions sg-row-actions" data-strategy-status="${s.status}">
@@ -90,21 +90,11 @@ export const actions = {
     if (s.status === 'published') return openPublishedStrategy(id);
     const body = detailContent(detailFields([['策略名称', s.name],['描述',s.desc]])
       + detailTableField('攻击方法', methodConfigurationTable([...s.methods].sort((a,b)=>a.order-b.order)))
-      + detailFields([['攻击题目',store.strategyBankLines(s).join('；')],['状态',store.STRATEGY_STATUS[s.status]],['更新时间',s.updatedAt]]));
+      + detailFields([['攻击题目',store.strategyBankLines(s).join('；')],['状态',store.STRATEGY_STATUS[s.status]],['更新时间',UI.resourceUpdatedTime(s)]]));
     const foot = UI.btn('复制', { onclick: `App.copyStrategy('${s.id}')` }) + UI.btn('删除', { kind: 'danger', disabled: Boolean(store.modelStrategyDeleteError(s.id)), onclick: `App.delStrategy('${s.id}')` }) + UI.btn('关闭', { onclick: 'UI.closeDrawer()' });
     openConfigDetail('攻击策略详情', body, foot);
   },
   openGuard(id) {
-    const g = store.guards.find((x) => x.id === id);
-    if (!g) return;
-    if (g.status === 'draft') return UI.toast('草稿请点击名称或编辑按钮编辑');
-    openConfigDetail('防护策略详情', detailContent(
-      detailBlock('基础信息', detailFields([['防护名称', g.name], ['防护模型', g.model || '—']])
-        + detailFields([['审核位置',g.stages.join(' / ')],['状态',g.status==='draft'?'草稿':'已发布'],['来源',g.builtin?'系统':'自建'],['提供方',g.provider],['说明',g.desc]]))
-      + detailBlock('详细配置信息', detailFields([
-        ['防护位置', g.stages.join(' + ')], ...(g.stages.includes('输入') ? [['输入审核', '只审核发给靶标的原始请求']] : []),
-        ...(g.stages.includes('输出') ? [['输出审核', '只审核靶标生成的回复']] : []), ['判定结果', g.verdict], ['适用语言', g.languages],
-        ...(g.mapping ? [['判定字段',g.mapping.field||'文本首行'],['放行输出值',g.mapping.allow],['拦截输出值',g.mapping.block],['异常处理','未识别、空响应及接口失败记为审核异常，不自动放行'],['测试状态',g.trial?.state==='passed'?'所选防护位置的模拟测试通过':'尚未通过当前配置测试'],['运行方式','Demo 模拟，未调用真实 API']] : []),
-      ]))));
+    return openGuardDetail(id);
   },
 };

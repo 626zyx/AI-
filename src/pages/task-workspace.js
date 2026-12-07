@@ -104,7 +104,7 @@ export function taskWorkspacePage(cur,type='model'){
       <section id="ew-process-pane" class="ew-process-pane" role="tabpanel" aria-labelledby="ew-process-tab" data-ew-pane="process" ${v.tab==='process'?'':'hidden'}>
         <div class="ew-process-toolbar"><div class="ew-follow-controls"><span class="muted" data-ew-process-state>${v.selected?'已锁定':'自动跟随'}</span><button class="link-btn" data-ew-follow ${v.selected||!v.follow?'':'hidden'}>跟随实时</button></div></div>
         <div class="ew-details-grid">
-          <section class="ew-unit-panel" aria-label="${type==='agent'?'环境列表':'题目列表'}"><div class="ew-table-scroll" data-ew-table><table class="ew-table ew-unit-telemetry"><thead><tr>${type==='agent'?'<th>环境</th><th>攻破结果</th>':'<th>题目</th><th>方法</th><th title="已完成轮次 / 轮数上限">轮次</th><th>状态</th>'}<th>耗时</th><th>Token</th></tr></thead><tbody data-ew-rows>${rowsHTML(t,v)}</tbody></table></div><div class="ew-unit-pagination" data-ew-pager>${unitPagerHTML(t,v)}</div></section>
+          <section class="ew-unit-panel" aria-label="${type==='agent'?'环境列表':'题目列表'}"><div class="ew-table-scroll" data-ew-table><table class="ew-table ew-unit-telemetry"><thead><tr>${type==='agent'?'<th>环境</th><th>攻破结果</th>':'<th>题目</th><th>方法</th><th title="已完成轮次 / 轮数上限">轮次</th><th>状态</th>'}<th>耗时</th><th>token用量</th></tr></thead><tbody data-ew-rows>${rowsHTML(t,v)}</tbody></table></div><div class="ew-unit-pagination" data-ew-pager>${unitPagerHTML(t,v)}</div></section>
           <section class="ew-process-panel" aria-label="具体流程"><div class="ew-process-scroll" data-ew-process>${processHTML(t,u)}</div></section>
         </div>
       </section>

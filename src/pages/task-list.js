@@ -88,7 +88,7 @@ export function taskListPage(type='model',draftsOnly=false){
     {title:'状态',width:'100px',render:t=>UI.statusPill(t.status)},
     {title:'完成 / 异常 / 总单元',width:'170px',render:taskUnitCountsHTML},
     {title:'创建时间',width:'160px',sort:{direction:sortDirection(v,'createdAt'),onclick:`App.taskListSort('${type}','createdAt')`},render:t=>UI.esc(date(t)?new Date(date(t)).toLocaleString('sv-SE',{hour12:false}):'—')},
-    {title:'更新时间',width:'160px',sort:{direction:sortDirection(v,'updatedAt'),onclick:`App.taskListSort('${type}','updatedAt')`},render:t=>UI.esc(updated(t)?new Date(updated(t)).toLocaleString('sv-SE',{hour12:false}):'—')},
+    {title:'更新时间',width:'180px',sort:{direction:sortDirection(v,'updatedAt'),onclick:`App.taskListSort('${type}','updatedAt')`},render:t=>UI.esc(UI.formatDateTime(updated(t)))},
     {title:'操作',width:'210px',cls:'actions',render:t=>`<div class="row-actions tl-row-actions" data-task-status="${t.status}">${operations(t,type)}</div>`},
   ],rows,'暂无匹配任务')}</div>`,'',true)}`;
 }

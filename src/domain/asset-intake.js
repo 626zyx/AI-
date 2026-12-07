@@ -1,12 +1,13 @@
 import { models, agents } from './store.js';
 import { taskRepository } from './task-repository.js';
+import { normalizeModalities, isQwenGuard } from './guard-capabilities.js';
 // Session only: refresh recreates the seed directory, never reads browser storage.
 const clone=x=>JSON.parse(JSON.stringify(x)), clean=x=>String(x??'').trim(), now=()=>new Date().toISOString();
 const directory=new Map(), chosen=new Map(), secrets=new Map(), checks=new Map(), listeners=new Set(), modelConnectionTests=new Map();
 const archivedAgentVersions=new Map();
 let serial=0;
 const metaKeys=['name','owner','source','sourceStatus','sourceKind','sourceDataset','sourceRecordId','platformConnectionId','enterpriseVersion','sourceUpdatedAt'];
-const testKeys=['kind','apiModel','apiType','authType','image','command','taskInput','promptFlag','baseModelId','baseModelVersion','surfaceDeclarations'];
+const testKeys=['kind','apiModel','apiType','authType','inputModalities','image','command','taskInput','promptFlag','baseModelId','baseModelVersion','surfaceDeclarations'];
 const connKeys=['baseUrl','runtimeEndpoint','credentialRef'], configKeys=[...metaKeys,...testKeys,...connKeys];
 const vn=v=>Number(clean(v).replace(/^v/i,''))||1, cv=v=>'V'+vn(v), key=(id,v)=>id+'@'+cv(v);
 const emit=()=>{for(const fn of [...listeners])fn();};
@@ -18,7 +19,7 @@ function normalize(data,prev={}){
  const x={...copyConfig(prev),kind,name:clean(data.name??prev.name),owner:clean(data.owner??prev.owner)||'待分配',source:clean(data.source??prev.source)||'手动上传',sourceStatus:clean(data.sourceStatus??prev.sourceStatus)||'未发布',sourceKind:clean(data.sourceKind??prev.sourceKind)||'manual',sourceDataset:clean(data.sourceDataset??prev.sourceDataset),sourceRecordId:clean(data.sourceRecordId??prev.sourceRecordId),platformConnectionId:clean(data.platformConnectionId??prev.platformConnectionId),credentialRef:clean(data.credentialRef??prev.credentialRef)};
  for(const key of ['enterpriseVersion','sourceUpdatedAt'])x[key]=clean(data[key]??prev[key]);
  if(!x.platformConnectionId&&!x.sourceKind.startsWith('enterprise')&&x.sourceStatus==='停止')x.sourceStatus='已停用';
- if(kind==='model')Object.assign(x,{apiType:clean(data.apiType??prev.apiType)||'openai',authType:clean(data.authType??prev.authType)||'bearer',apiModel:clean(data.apiModel??prev.apiModel),baseUrl:clean(data.baseUrl??prev.baseUrl).replace(/\/+$/,'')});
+ if(kind==='model')Object.assign(x,{apiType:clean(data.apiType??prev.apiType)||'openai',authType:clean(data.authType??prev.authType)||'bearer',apiModel:clean(data.apiModel??prev.apiModel),baseUrl:clean(data.baseUrl??prev.baseUrl).replace(/\/+$/,''),inputModalities:normalizeModalities(data.inputModalities??prev.inputModalities??['text'])});
  if(kind==='agent'){
   let command=data.command??prev.command??[],surfaces=data.surfaceDeclarations??prev.surfaceDeclarations??[];
   if(typeof command==='string'){try{command=JSON.parse(command);}catch{command=command.split('\n');}}
@@ -48,7 +49,7 @@ export function markAssetUsed(id,version,taskId){const x=current(id,version);if(
 export function assetErrors(data,{referenceIds=[]}={}){
  const x=normalize(data),errors=[];
  if(!['model','agent'].includes(x.kind))errors.push('类型必须为 model 或 agent');if(!x.name)errors.push('缺少资产名称');if(!x.platformConnectionId&&!x.sourceKind.startsWith('enterprise')&&!['未发布','已发布','已停用'].includes(x.sourceStatus))errors.push('企业源状态需为未发布、已发布或已停用');
- if(x.kind==='model'){if(!x.baseUrl)errors.push('请填写 API 地址');if(!x.apiModel)errors.push('缺少请求模型标识 apiModel');}
+ if(x.kind==='model'){if(!x.baseUrl)errors.push('请填写 API 地址');if(!x.apiModel)errors.push('缺少请求模型标识 apiModel');if(isQwenGuard(x)&&x.inputModalities.includes('image'))errors.push('Qwen3Guard 仅支持文本输入，不能配置图片能力');}
  if(x.kind==='agent'){
   if(!x.image)errors.push('请填写镜像引用');if(!x.command.length)errors.push('缺少可执行命令');if(!['stdin','argv','file'].includes(x.taskInput))errors.push('输入协议需为 stdin、argv 或 file');
   if(x.promptFlag&&!/^--?[a-zA-Z][\w-]*$/.test(x.promptFlag))errors.push('任务参数标记需为单个参数名');if(x.promptFlag&&x.taskInput!=='stdin'&&x.command.includes(x.promptFlag))errors.push('启动参数不要重复填写任务参数标记');
@@ -72,7 +73,7 @@ export function saveAsset(data,{mode='edit'}={}){
  if(clean(data.apiKey)){secrets.set(key(id,version),clean(data.apiKey));x.credentialConfigured=true;}if(normalized.credentialRef)x.credentialConfigured=true;chosen.set(id,version);emit();return getAsset(id,version);
 }
 
-const modelConnectionKeys=['baseUrl','apiModel','apiType','authType','credentialRef'];
+const modelConnectionKeys=['baseUrl','apiModel','apiType','authType','credentialRef','inputModalities'];
 function modelResourcePlan(data){
  const id=clean(data.id),record=directory.get(id);
  if(record?.archived)throw Error('模型资源已删除，请重新创建资源');

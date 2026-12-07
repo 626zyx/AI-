@@ -1,8 +1,8 @@
 import { parseAssetImport, modelResourceErrors, saveModelResource, listModelResources } from './asset-intake.js';
 
 const clean=value=>String(value??'').trim();
-const fields=['name','apiModel','baseUrl','apiType','authType','apiKey'];
-const aliases={'模型名称':'name','模型标识':'apiModel','API 地址':'baseUrl','API 地址 (BaseURL)':'baseUrl','接口类型':'apiType','鉴权方式':'authType','API Key':'apiKey'};
+const fields=['name','apiModel','baseUrl','apiType','authType','apiKey','inputModalities'];
+const aliases={'模型名称':'name','模型标识':'apiModel','API 地址':'baseUrl','API 地址 (BaseURL)':'baseUrl','接口类型':'apiType','鉴权方式':'authType','API Key':'apiKey','输入能力':'inputModalities'};
 export const MODEL_CSV_TEMPLATE='\uFEFF模型名称,模型标识,API 地址,API Key\r\n企业对话模型,enterprise-chat,https://api.example.com/v1,请替换为模型密钥\r\n';
 
 function checkCsvQuotes(source){
@@ -32,6 +32,7 @@ export function previewModelCsv(text){
   const data=Object.fromEntries(Object.entries(row).map(([key,value])=>[aliases[key]||key,clean(value)]));
   data.apiType=!data.apiType||data.apiType==='OpenAI 兼容对话接口'?'openai':data.apiType;
   data.authType=!data.authType||data.authType==='API Key'?'bearer':data.authType;
+  if(data.inputModalities!==undefined)data.inputModalities=({'文本':['text'],'图片':['image'],'文本＋图片':['text','image'],'文本+图片':['text','image'],'text':['text'],'image':['image'],'text,image':['text','image']})[data.inputModalities]||[];
   return data;
  });
  const identity=data=>data.baseUrl.replace(/\/+$/,'')+'\0'+data.apiModel;

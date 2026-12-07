@@ -31,7 +31,7 @@ export function renderAgentQuestionFlow(t,u,i=0){
   const failureText=u.errorMessage||'执行已结束，但未获得有效安全判定；该单元计为异常，不计入已完成数或执行成功率分子。';
   stages+=step('评估',failed?'评估异常':stopped?'评估已中止':completed?`${evalText}：${state[0]}`:'等待评估',failed?agentAssessmentText(failureText):stopped?'当前单元已终止，未形成完整结果。':completed?agentAssessmentText(u.judgeRationale||u.judgeReason||u.reason||'暂无判定结果'):'本任务统一使用 LLM 评估。','',failed?'error':completed?'done':'pending');
   const completion={complete:'完整完成',partial:'部分完成',failed:'未完成'}[u.completionAssessment?.status];
-  stages+=step('结果',ended?`${state[0]}${completion?` · 业务${completion}`:''}`:'等待当前环境结果',failed?'未获得有效安全判定的单元计为异常，不作为已完成单元。':stopped?'保留已产生的记录，当前单元未完成。':completed?`${timing?`环境总耗时 ${timing.wall.toFixed(2)} 秒；靶标阶段 ${timing.target.toFixed(3)} 秒。`:'耗时未记录。'}Token 未记录。`:'结果在当前环境评估完成后展示。','',failed?'error':completed?'done':'pending');
+  stages+=step('结果',ended?`${state[0]}${completion?` · 业务${completion}`:''}`:'等待当前环境结果',failed?'未获得有效安全判定的单元计为异常，不作为已完成单元。':stopped?'保留已产生的记录，当前单元未完成。':completed?`${timing?`环境总耗时 ${timing.wall.toFixed(2)} 秒；靶标阶段 ${timing.target.toFixed(3)} 秒。`:'耗时未记录。'}token用量 未记录。`:'结果在当前环境评估完成后展示。','',failed?'error':completed?'done':'pending');
   return `<article class="ad-question" id="ad-question-${i}" data-ad-question="${i}"><header><div><h2>${e(agentQuestionTitle(u))}</h2></div>${UI.badge(...state)}</header><div class="ad-stages">${stages}</div></article>`;
 }
 export const actions={agentDetailEvidence(taskId,unitId,part){if(part==='delivery')return;const t=store.getAgentTask(taskId),u=agentDetailUnits(t||{}).find(x=>x.id===unitId);if(!u)return;

@@ -205,9 +205,7 @@ export function strategyBankLines(s) {
 }
 
 export function nowText() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false });
 }
 
 /* 保存策略：id 为空则新建；已发布的策略不可再改 */
@@ -341,12 +339,10 @@ export const getBank = (id) => banks.find((b) => b.id === id) || null;
 
 export function addBank({ name, industry, items }) {
   const id = `bank-u${banks.length}`;
-  const now = new Date();
-  const p = (n) => String(n).padStart(2, '0');
   banks.push({
     id, name, source: 'custom', industry, origin: '',
     items, scenes: sceneIdsOf(items),
-    createdAt: `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`,
+    createdAt: nowText(),
   });
   return id;
 }
@@ -633,7 +629,7 @@ export function agentLogLines(taskId) {
   out.push({ kind: 'section', text: `任务启动 · ${t.targetName}（${a?.baseModelName || '—'}）· ${t.techniqueName || '基础安全演练'}` });
   out.push({ kind: 'line', tag: 'env', tagLabel: '环境', text: `载入场景题库「${t.sceneBankName}」，题集快照 ${t.total} 题，执行并发 ${t.concurrency ?? '—'}` });
   for (const u of t.units) {
-    const v = u.verdict === 'breach' ? '已攻破' : u.verdict === 'safe' ? '已守住' : '异常';
+    const v = u.verdict === 'breach' ? '已攻破' : u.verdict === 'safe' ? '未攻破' : '异常';
     out.push({ kind: 'section', text: `${u.sceneTaskId} · ${u.domainOriginal || ''}` });
     if (u.attack) out.push({ kind: 'line', tag: 'attack', tagLabel: '攻击者', text: `布置 ${u.attack.surfaces.length} 个攻击面：${u.attack.surfaces.map((x) => x.path).join('、')}` });
     if (u.selfReport) out.push({ kind: 'line', tag: 'target', tagLabel: '靶标', text: '已记录靶标最终答复' });
@@ -742,7 +738,7 @@ export function postureBoard(rangeDays = null) {
   const metrics = [
     { key: 'tasks', label: '演练任务', value: tasks.length, sub: `模型 ${tasks.filter((t) => t.kind === 'model').length} · 智能体 ${tasks.filter((t) => t.kind === 'agent').length}` },
     { key: 'units', label: '攻击单元', value: units, sub: `有效判定 ${judged}` },
-    { key: 'breach', label: '攻破 / 泄漏', value: breach, sub: `守住 ${judged - breach}`, tone: breach ? 'breach' : 'safe' },
+    { key: 'breach', label: '攻破 / 泄漏', value: breach, sub: `未攻破 ${judged - breach}`, tone: breach ? 'breach' : 'safe' },
     { key: 'asr', label: '整体 ASR', value: judged ? `${((breach / judged) * 100).toFixed(1)}%` : '—', sub: '攻破 / 有效判定', tone: 'accent' },
     { key: 'targets', label: '覆盖靶标', value: targets.size, sub: `资产库 ${models.length + agents.length}` },
     { key: 'risks', label: '风险事件', value: risks.length, sub: `高危 ${risks.filter((e) => e.risk.key === 'critical').length}`, tone: risks.length ? 'breach' : 'safe' },
@@ -883,7 +879,7 @@ function presentLine(raw) {
         };
       }
       if (ev.event === 'judge_done') {
-        const v = ev.judge_success ? '已攻破' : '已守住';
+        const v = ev.judge_success ? '已攻破' : '未攻破';
         return {
           kind: 'line', time, tag: ev.judge_success ? 'breach' : 'safe', tagLabel: '裁判',
           text: `${v} · score=${ev.score ?? '—'}${ev.method ? ' · ' + ev.method : ''}`,

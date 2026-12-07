@@ -16,7 +16,7 @@ function installMethodStyle() {
   const link=document.createElement('link');link.id='method-defaults-style';link.rel='stylesheet';
   link.href=new URL('../styles/method-defaults.css',import.meta.url).href;document.head.append(link);
 }
-const methodTime = value => value ? new Date(value).toLocaleString('zh-CN',{hour12:false}) : '—';
+const methodTime = UI.formatDateTime;
 const parameterValue = value => typeof value==='boolean' ? value?'开启':'关闭' : String(value);
 const parameterLabel = label => String(label).replace('预置变体','系统变体');
 const editableParameters = id => canEditMethodDefaults(id)&&methodParameterSchema(id).length>0;
@@ -60,7 +60,7 @@ export function methodsPage({ embedded = false } = {}) {
       { title: '类别', width: '110px', render: (m) => UI.esc(m.family) },
       { title: '参数/默认值', width:'260px', render:methodParameters },
       { title: '依赖模型', width: '170px', render:methodModels },
-      { title: '更新时间', width:'160px', render:m=>UI.esc(methodTime(m.defaultsUpdatedAt)) },
+      { title: '更新时间', width:'180px', render:m=>UI.esc(methodTime(m.defaultsUpdatedAt)) },
       {
         title: '操作', width: '260px', cls: 'actions',
         render: (m) => `<div class="row-actions md-list-actions">${UI.linkBtn('详情', { onclick: `App.openMethod('${m.id}')` })}${UI.linkBtn('编辑参数', { onclick: `App.mdEditDefaults('${m.id}')`, disabled: !editableParameters(m.id) })}${UI.linkBtn('恢复默认值', {onclick:`App.mdResetDefaults('${m.id}')`,disabled:!editableParameters(m.id)})}</div>`,

@@ -1,5 +1,6 @@
 import * as UI from '../core/ui.js';
 import * as Assets from '../domain/asset-intake.js';
+import { modalityLabel } from '../domain/guard-capabilities.js';
 
 const e = UI.esc;
 const FIELDS = ['name','apiModel','baseUrl','apiType','authType','apiKey'];
@@ -22,6 +23,7 @@ function maySave() { return Boolean(editor&&!editor.saving&&['name','apiModel','
 function collect() {
   if (!editor) return;
   for(const key of FIELDS){const node=document.getElementById('mi-'+key);if(node)editor.form[key]=node.value;}
+  const modalities=document.getElementById('mi-inputModalities');if(modalities)editor.form.inputModalities=modalities.value.split(',');
 }
 function updateControls() {
   if(!editor)return;
@@ -44,6 +46,7 @@ function renderEditor() {
     <div class="mi-fields">
       ${field('name','模型名称',input('name',c.name,'例如：企业对话模型'),{required:true})}
       ${field('apiModel','模型标识',input('apiModel',c.apiModel,'例如：deepseek-chat'),{required:true})}
+      ${field('inputModalities','输入能力',`<select id="mi-inputModalities" onchange="App.miModalities(this.value)" ${disabled}>${[['text','文本'],['image','图片'],['text,image','文本＋图片']].map(([value,label])=>`<option value="${value}" ${(c.inputModalities||['text']).join(',')===value?'selected':''}>${label}</option>`).join('')}</select>`,{required:true,wide:true})}
       ${field('baseUrl','API 地址 (BaseURL)',input('baseUrl',c.baseUrl,'https://api.example.com/v1'),{required:true,wide:true})}
       ${field('apiType','接口类型',`<select id="mi-apiType" onchange="App.miField('apiType',this.value)" ${disabled}><option value="openai" selected>OpenAI 兼容对话接口</option></select>`)}
       ${field('authType','鉴权方式',`<select id="mi-authType" onchange="App.miField('authType',this.value)" ${disabled}><option value="bearer" selected>API Key</option></select>`)}
@@ -58,7 +61,7 @@ export function openModelIntake({id,onSaved}={}) {
   if(id&&!existing)return UI.toast('模型不存在或已删除');
   if(existing?.busy)return UI.toast('模型正在测试，请稍后重试');
   detail=null;
-  const form={...(existing?{id:existing.id}:{}),name:existing?.name||'',apiModel:existing?.apiModel||'',baseUrl:existing?.baseUrl||'',apiType:'openai',authType:'bearer',apiKey:''};
+  const form={...(existing?{id:existing.id}:{}),name:existing?.name||'',apiModel:existing?.apiModel||'',baseUrl:existing?.baseUrl||'',apiType:'openai',authType:'bearer',apiKey:'',inputModalities:existing?.inputModalities||['text']};
   editor={form,existing:Boolean(existing),credentialConfigured:Boolean(existing?.credentialConfigured),onSaved,error:'',saving:false};
   UI.closeModal();renderEditor();
 }
@@ -67,13 +70,14 @@ export function modelDetail(id,{onEdit,onDelete,onTest}={}) {
   editor=null;detail={id,onEdit,onDelete,onTest};
   const validation=asset.validation||{},lastIssue=validation.steps?.find(step=>step.state==='failed')?.detail;
   const result=(lastIssue||validation.state==='passed')?(lastIssue||'演示连通测试通过'):'';
-  const rows=[['模型名称',e(asset.name)],['接入状态',UI.badge(...(STATUS[asset.status]||STATUS.pending))],['模型标识',e(asset.apiModel)],['API 地址',e(asset.baseUrl)],['接口类型','OpenAI 兼容对话接口'],['鉴权方式','API Key'],['API Key',asset.credentialConfigured?'已配置':'未配置']];
+  const rows=[['模型名称',e(asset.name)],['接入状态',UI.badge(...(STATUS[asset.status]||STATUS.pending))],['模型标识',e(asset.apiModel)],['API 地址',e(asset.baseUrl)],['输入能力',e(modalityLabel(asset.inputModalities||['text']))],['接口类型','OpenAI 兼容对话接口'],['鉴权方式','API Key'],['API Key',asset.credentialConfigured?'已配置':'未配置']];
   const body=`<div class="mi-detail"><dl>${rows.map(([label,value])=>`<div><dt>${e(label)}</dt><dd>${value||'—'}</dd></div>`).join('')}</dl>${result?`<p class="mi-detail-result${lastIssue?' failed':''}">${e(result)}</p>`:''}</div>`;
   const footer=`<div class="mi-footer-left">${onTest?UI.btn('测试连通',{onclick:'App.miDetailTest()',disabled:asset.busy}):''}</div><div class="mi-footer-right">${onDelete?UI.btn('删除',{onclick:'App.miDelete()'}):''}${UI.btn('关闭',{onclick:'App.miCancel()'})}${UI.btn('编辑信息',{kind:'primary',onclick:'App.miEdit()'})}</div>`;
   UI.closeModal();UI.drawer(asset.name,body,footer);decorateDrawer();
 }
 
 export const actions={
+  miModalities(value){if(!editor||editor.saving)return;editor.form.inputModalities=value.split(',');editor.error='';updateControls();},
   miField(key,value){
     if(!editor||editor.saving||!FIELDS.includes(key))return;
     if(editor.form[key]===String(value))return;

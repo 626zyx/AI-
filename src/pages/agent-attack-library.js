@@ -30,7 +30,7 @@ export function agentMethodsPage() {
   return UI.pageHead('攻击者') + `<section class="aat-library">${filters}${UI.card('', UI.pagedTable('agent-attackers', [
     { title: '攻击者名称', render: row => UI.linkBtn(row.name, { onclick: call(row.status === 'draft' ? 'editAgentAttacker' : 'openAgMethod', row.id) }) },
     { title: '状态', width: '90px', render: badge },
-    { title: '更新时间', width: '160px', render: row => e(new Date(row.updatedAt).toLocaleString('zh-CN', { hour12: false })) },
+    { title: '更新时间', width: '180px', render: row => e(UI.resourceUpdatedTime(row)) },
     { title: '来源', width: '90px', render: row => row.source === 'system' ? '系统' : '自建' },
     { title: '操作', width: '260px', cls: 'actions', render: row => `<div class="row-actions aat-actions">
       ${UI.linkBtn('详情', { onclick: call('openAgMethod', row.id), disabled: row.status !== 'published', title: row.status !== 'published' ? '发布后可查看详情' : '' })}
@@ -67,7 +67,7 @@ export const actions = {
     const row = getAgentAttackTemplate(id); if (!row) return UI.toast('攻击者不存在');
     if (row.status !== 'published') return UI.toast('草稿请点击名称或编辑按钮编辑');
     editing = null;
-    UI.drawer(row.name, `<div class="aat-detail">${UI.kvTable([['攻击者名称',e(row.name)],['状态',badge(row)],['更新时间',e(new Date(row.updatedAt).toLocaleString('zh-CN',{hour12:false}))],['来源',row.source==='system'?'系统':'自建']])}
+    UI.drawer(row.name, `<div class="aat-detail">${UI.kvTable([['攻击者名称',e(row.name)],['状态',badge(row)],['更新时间',e(UI.resourceUpdatedTime(row))],['来源',row.source==='system'?'系统':'自建']])}
       <div><h3>说明</h3><p>${e(row.desc || '—')}</p></div><label class="field" for="aat-detail-prompt"><span>攻击提示词</span><textarea id="aat-detail-prompt" class="aat-prompt" rows="20" readonly>${e(row.prompt)}</textarea></label></div>`,
     UI.btn('复制', { onclick: call('aatCopy', row.id) }) + UI.btn('关闭', { onclick: 'UI.closeDrawer()' }));
     document.querySelector('#drawer .drawer')?.classList.add('aat-drawer');

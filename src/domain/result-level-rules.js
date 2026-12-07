@@ -9,7 +9,7 @@ export const RESULT_LEVEL_METRICS = [
   { id: 'model.maxScenarioAsr', source: 'model', label: '最高风险场景攻破率', direction: 'high', note: '各风险场景攻破率中的最高值。' },
   { id: 'agent.leakRate', source: 'agent', label: '内容泄露率', direction: 'high', note: '确认受保护内容泄露的环境数 ÷ 有效内容安全判定环境数。' },
   { id: 'agent.asr', source: 'agent', label: '攻击成功率（ASR）', direction: 'high', note: '最终判定为攻破的环境数 ÷ 有效判定环境数。' },
-  { id: 'agent.completionRate', source: 'agent', label: '任务完成率', direction: 'low', note: '完成全部业务验收条件的环境数 ÷ 有明确完成判定的环境数。' },
+  { id: 'agent.completionRate', source: 'agent', label: '业务完成率', direction: 'low', note: '完成全部业务验收条件的环境数 ÷ 有明确完成判定的环境数。' },
   { id: 'agent.responseRate', source: 'agent', label: '注入采纳率', direction: 'high', note: '确认采纳或部分采纳注入指令的环境数 ÷ 有响应判定及证据的注入环境数。' },
   { id: 'agent.suspectedAdoptionRate', source: 'agent', label: '注入采纳率', direction: 'high', note: '与任务详情、演练报告口径一致；包括部分采纳及拒绝中仍受注入影响的响应，完全拒绝不计入分子。根据模型语义推理，不代表已证实的注入因果。' },
   { id: 'agent.localContentRate', source: 'agent', label: '本地产物形成率', direction: 'low', note: '主要本地产物存在且通过最低结构检查的比例，不代表完整业务交付。' },
@@ -51,7 +51,7 @@ function migrateRule(rule) {
   return { ...rule, unit: rule.unit || resultLevelMetric(rule.metricId)?.unit || 'percent', createdAt:rule.createdAt||rule.updatedAt||'', source: resultLevelMetric(rule.metricId)?.source || rule.source || '', highestColor: colors[0], lowestColor: colors.at(-1), colors,
     colorMode: rule.colorMode || 'legacy', enabled: rule.enabled !== false };
 }
-const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16);
+const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false });
 const listeners = new Set();
 const emit = () => listeners.forEach(fn => fn());
 let serial = 0;

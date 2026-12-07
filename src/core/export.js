@@ -1,4 +1,4 @@
-/* 导出：Word / PDF 结果分析与 JSON / CSV 明细。模型演练与 Agent 演练共用。
+/* 导出：Word / PDF 结果分析与 JSON 模型明细。通用下载与报告工具由模型、Agent 演练共用。
  * PDF 由 Markdown 转成的简单 HTML 经浏览器打印生成；传入 html 时直接打印该 HTML（带站点样式）。 */
 import * as UI from './ui.js';
 import { createWordBlob } from './word-export.js';
@@ -12,23 +12,12 @@ export function downloadBlob(name, blob) {
   UI.toast('文件已生成');
 }
 
-export function recordsToCsv(records) {
-  const columns = [...new Set(records.flatMap(row => Object.keys(row)))];
-  const cell = (value) => {
-    let text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
-    // Exported prompts are data, including strings that spreadsheet apps may treat as formulas.
-    if (typeof value === 'string' && /^(?:[\t\r\n]|\s*[=+\-@])/.test(text)) text = `'${text}`;
-    return `"${text.replace(/"/g, '""')}"`;
-  };
-  return '\uFEFF' + [columns.map(cell).join(','), ...records.map(row => columns.map(key => cell(row[key])).join(','))].join('\r\n') + '\r\n';
-}
-
-export function exportRecords(name, records, format) {
-  if (!['json', 'csv'].includes(format)) throw new Error('明细仅支持 JSON 或 CSV 格式');
+export function exportRecords(name, records, format = 'json') {
+  if (format !== 'json') throw new Error('明细仅支持 JSON 格式');
   if (!Array.isArray(records)) throw new TypeError('导出明细必须为数组');
-  const content = format === 'json' ? JSON.stringify(records, null, 2) : recordsToCsv(records);
-  return downloadBlob(`${name}.${format}`, new Blob([content], {
-    type: format === 'json' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8',
+  const content = JSON.stringify(records, null, 2);
+  return downloadBlob(`${name}.json`, new Blob([content], {
+    type: 'application/json;charset=utf-8',
   }));
 }
 

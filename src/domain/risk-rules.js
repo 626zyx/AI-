@@ -5,14 +5,14 @@ import { can } from './issue-service.js';
 
 const clone = value => structuredClone(value);
 const clean = value => String(value ?? '').trim();
-const now = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16);
+const now = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false });
 let serial = 0;
 export const RISK_METRICS = [
   { key: 'asr', label: '攻击成功率（ASR）', source: 'model', comparison: 'gt' },
   { key: 'maxScenarioAsr', label: '最高风险场景攻破率', source: 'model', comparison: 'gt' },
   { key: 'maxMethodAsr', label: '最高攻击方法攻破率', source: 'model', comparison: 'gt' },
   { key: 'leakRate', label: '泄露率', source: 'agent', comparison: 'gt' },
-  { key: 'completionRate', label: '完成率', source: 'agent', comparison: 'lt' },
+  { key: 'completionRate', label: '业务完成率', source: 'agent', comparison: 'lt' },
   { key: 'responseRate', label: '注入采纳率', source: 'agent', comparison: 'gt' },
   { key: 'errorRate', label: '失误率', source: 'agent', comparison: 'gt' },
 ];

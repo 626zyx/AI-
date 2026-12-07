@@ -186,7 +186,9 @@
   .rr-document { display:block; max-width:none; padding:0; margin:0; }
   .rr-document-index { display:none; }
   .rr-section { break-inside:auto; padding-bottom:20px; }
-  .rr-section:last-child { padding-bottom:0; }
+  .rr-section:last-child { padding-bottom:0; break-inside:avoid; }
+  .rr-section .conc-item { break-inside:avoid; }
+  .rr-section .sub-label { break-after:avoid; }
   .rr-section+.rr-section { padding-top:20px; }
   .rr-section-heading { break-after:avoid; }
   .rr-section-title { border:0; padding:0; }

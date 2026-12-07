@@ -36,7 +36,7 @@ export const methodRoundColumns = [
 
 export function methodPerformanceMd(t, rows) {
   return ['## 攻击方法表现', '', methodRoundNote(t), '',
-    '| 攻击方法 | 有效判定 | 守住 | 攻破 | 总轮数 | 平均攻破轮次 | 攻破率 |',
+    '| 攻击方法 | 有效判定 | 未攻破 | 攻破 | 总轮数 | 平均攻破轮次 | 攻破率 |',
     '|---|---|---|---|---|---|---|',
     ...rows.map(r => `| ${r.label} | ${r.judged} | ${r.judged - r.breach} | ${r.breach} | ${numberText(r.maxRounds)} | ${numberText(r.averageBreachRound, 1)} | ${UI.pct(r.value)} |`), ''];
 }

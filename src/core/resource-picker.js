@@ -1,6 +1,7 @@
 import * as UI from './ui.js';
 import * as store from '../domain/store.js';
 import { listAssets, listModelResources, listAssetVersions, getAsset, validateAsset, assetVersionLabel } from '../domain/asset-intake.js';
+import { modelInputModalities, modalityLabel } from '../domain/guard-capabilities.js';
 
 const TYPES = { model: '模型', agent: 'Agent' };
 const FIELDS = ['id','name','vendor','apiModel','apiType','baseUrl','status','sourceStatus','testable','connectionRevision','image','command','framework','integrationMode','taskInput','promptFlag','baseModelId','baseModelVersion','baseModelName','surfaces','surfaceDeclarations','capabilities','modelConnection','description','verificationNote','assetId','assetVersion','versionLabel','enterpriseVersion','assetSnapshot','source','sourceKind','sourceRecordId','sourceDataset'];
@@ -19,7 +20,7 @@ export function listPickerResources(kind = 'model') {
       status:statusFor(asset),sourceStatus:asset.sourceStatus,connectionRevision:asset.connectionRevision,
       source:!asset.platformConnectionId&&asset.source==='人工上传'?'手动上传':asset.source||'手动上传',sourceKind:asset.sourceKind||'manual',
       sourceRecordId:asset.sourceRecordId||asset.id,sourceDataset:asset.sourceDataset||'',
-      apiModel:asset.apiModel,baseUrl:asset.baseUrl,apiType:asset.apiType,capabilities:asset.capabilities||[],verificationMode:'demo',actualConnectionVerified:false};
+      apiModel:asset.apiModel,baseUrl:asset.baseUrl,apiType:asset.apiType,capabilities:asset.capabilities||[],inputModalities:asset.inputModalities||['text'],verificationMode:'demo',actualConnectionVerified:false};
   });
   const catalog = store.agents;
   const assets = listAssets({ kind });
@@ -126,7 +127,7 @@ export function openResourcePicker({ kind = 'model', value = '', onSelect, title
       const row=resources().find(item=>item.id===detailId); if(!row)return;
       layer.querySelector('.rp-resource-detail')?.remove();
       const detail=document.createElement('section'); detail.className='rp-resource-detail';
-      const fields=kind==='model'?[['模型名称',row.displayName],['接入状态',(STATE[row.status]||['待测试'])[0]],['模型标识',row.apiModel],['API 地址',row.baseUrl]]:
+      const fields=kind==='model'?[['模型名称',row.displayName],['接入状态',(STATE[row.status]||['待测试'])[0]],['模型标识',row.apiModel],['API 地址',row.baseUrl],['输入能力',modalityLabel(modelInputModalities(row))]]:
         [['资产 ID',row.assetId||row.id],['资源名称',row.displayName],['接入状态',(STATE[row.status]||['待检查'])[0]],['运行镜像',row.image],['来源',row.source],['版本',row.versionLabel||row.version]];
       detail.innerHTML=`<strong>${UI.esc(row.displayName)}</strong><button type="button" class="link-btn" data-rp-hide-detail>收起</button>${UI.kvTable(fields.map(([label,value])=>[label,UI.esc(value||'—')]))}`;
       layer.querySelector('.rp-foot').before(detail);return;

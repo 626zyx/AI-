@@ -1,6 +1,6 @@
 /* 问题、生产反馈、风险配置与权限：内存领域服务，页面只发命令。 */
 const clone = value => structuredClone(value);
-const now = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16);
+const now = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false });
 let sequence = 0;
 const uid = prefix => `${prefix}-${Date.now().toString(36)}-${++sequence}`;
 const clean = value => String(value ?? '').trim();

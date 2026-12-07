@@ -35,6 +35,6 @@ export function taskTechnicalMetricsMd(task, options = {}) {
     `- 任务总耗时：${seconds(timing.totalSeconds)}${mark(timing.totalDemo)}`,
     `  - 每单元耗时${mark(timing.rangeDemo)}：平均 ${seconds(timing.unitAverageSeconds)}；最大 ${seconds(timing.unitMaxSeconds)}；最小 ${seconds(timing.unitMinSeconds)}`,
     `- Token 总用量：${number(tokens.total)}${mark(tokens.totalDemo)}`,
-    `  - 每单元 Token${mark(tokens.rangeDemo)}：平均 ${number(tokens.unitAverage)}；最大 ${number(tokens.unitMax)}；最小 ${number(tokens.unitMin)}`,
+    `  - 每单元 token用量${mark(tokens.rangeDemo)}：平均 ${number(tokens.unitAverage)}；最大 ${number(tokens.unitMax)}；最小 ${number(tokens.unitMin)}`,
   ];
 }

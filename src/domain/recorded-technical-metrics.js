@@ -36,7 +36,7 @@ export function taskTechnicalMetrics(task){
     Object.assign(timing,{totalSeconds:perf.sum,totalLabel:'题目耗时累计',unitMinSeconds:perf.min?.wall??null,unitMaxSeconds:perf.max?.wall??null,
       minUnit:perf.min?.question??null,maxUnit:perf.max?.question??null,knownUnits:perf.known,
       source:perf.known?'原运行 wall_seconds · 最终保留尝试':'',note:'累计各题耗时，包含准备、攻击、靶标与评估；并发题目之和不等于任务墙钟时长。'});
-    return {kind:'agent',timing,tokens:{...tokens,note:'原运行未保留可核验的 Token 用量。'},coverage:`耗时 ${perf.known} / ${totalUnits} 题；Token 未记录`};
+    return {kind:'agent',timing,tokens:{...tokens,note:'原运行未保留可核验的 Token 用量。'},coverage:`耗时 ${perf.known} / ${totalUnits} 题；token用量 未记录`};
   }
   const sourceId=task.sourceTaskId||task.id,groups=modelLogs[sourceId];
   // Model requests interleave and have no unit ID: a partial replay cannot expose a full archive aggregate.
@@ -46,6 +46,6 @@ export function taskTechnicalMetrics(task){
   Object.assign(timing,{totalSeconds:measured.spanSeconds,totalLabel:'归档日志跨度',methodSeconds:measured.methodSeconds,methodCount:measured.methodCount,
     source:'原运行 eval_log 日志时间戳',note:'最早日志至最晚日志的时间跨度，包含方法之间的间隔；没有题级开始和结束时间。'});
   return {kind:'model',timing,tokens:{...measured.tokens,source:'原运行 [TOKEN USAGE] Input / Output / Total',
-    note:'仅累计日志中有用量的调用，不能保证覆盖全部角色；调用未关联题目，无法计算每题 Token。'},
-    coverage:`日志 ${measured.methodCount} / ${groups.length} 个方法；Token 已记录 ${measured.tokens.calls} 次调用，题级覆盖未记录`};
+    note:'仅累计日志中有用量的调用，不能保证覆盖全部角色；调用未关联题目，无法计算每题 token用量。'},
+    coverage:`日志 ${measured.methodCount} / ${groups.length} 个方法；token用量 已记录 ${measured.tokens.calls} 次调用，题级覆盖未记录`};
 }

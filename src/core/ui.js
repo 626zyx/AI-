@@ -2,6 +2,7 @@
 import { icon } from './icons.js';
 import { TASK_STATUS, VERDICT, RISK_LEVEL } from '../domain/constants.js';
 import { isActionColumn } from './table-actions.js';
+export { formatDateTime, resourceUpdatedTime, latestTimestamp } from './date-time.js';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

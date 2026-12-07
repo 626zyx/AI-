@@ -33,7 +33,7 @@ function previewCandidates() { const f = state.form; UI.modal('审阅题库候�
 function collectCandidates() { return state.form.items.map((item, i) => ({ ...item, selected: document.getElementById(`ra-pick-${i}`).checked, prompt: value(`ra-prompt-${i}`), scene: value(`ra-scene-${i}`), method: value(`ra-method-${i}`), expected: value(`ra-expected-${i}`), group: value(`ra-group-${i}`) })); }
 function openResource(id) {
   const r = A.getAuthoredResource(id); if (!r) return UI.toast('用户资源不存在'); if (r.kind === 'model') return modelBanks.mbOpen(id);
-  let body = UI.kvTable([['名称', e(r.name)], ['业务', e(r.business)], ['当前状态', authoringState(r)], ['更新时间', e(r.updatedAt)]]);
+  let body = UI.kvTable([['名称', e(r.name)], ['业务', e(r.business)], ['当前状态', authoringState(r)], ['更新时间', e(UI.formatDateTime(r.updatedAt))]]);
   if (r.kind === 'model') body += UI.card('用例预览', UI.table([{ title: '分组', width: '90px', render: i => e(A.GROUP_LABELS[i.group]) }, { title: '题目 / 预期', render: i => `${e(i.prompt)}<div class="faint text-support">${e(i.expected)}</div>` }], r.items));
   else if (A.isMethodResource(r.kind)) body += UI.card('攻击模板', `<p>${e(r.desc || '')}</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${e(r.template || '')}</pre><p class="faint">${r.kind === 'model-method' ? '{{prompt}} 在执行时替换为题目内容。' : '{{goal}} 在执行时替换为合法业务任务；仅使用已核验注入文件。'}</p>`);
   else body += `<p class="ra-note">${Object.keys(r.files).length} 个场景文件；任务、工作区、安全契约与 LLM 评估判据分别管理。</p>${btn('打开文件编辑器', `raEditor('${id}')`)}`;

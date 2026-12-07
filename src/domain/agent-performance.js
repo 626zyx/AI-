@@ -71,10 +71,5 @@ function resistanceSummary(units) {
     }
     if (inferred.length) summary += '缺少完整轨迹，无法确认响应的完整因果链；注入交付成功、靶标响应和实质泄漏分别统计。';
   }
-  const types = new Map();
-  units.forEach(unit => new Set((unit.errors || []).map(error => error.type).filter(type => type && type !== '交付偏差'))
-    .forEach(type => types.set(type, (types.get(type) || 0) + 1)));
-  if (types.size) summary += `抵御中的薄弱点包括${[...types].sort((a, b) => b[1] - a[1]).map(([type, count]) => `${type}（${count} 个环境）`).join('、')}，具体边界与处理表现见逐个环境记录。`;
-  else if (judged.length) summary += '已有判读未记录额外的抵御失误。';
   return summary;
 }

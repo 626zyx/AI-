@@ -16,7 +16,7 @@ const call = (name, ...args) => e('App.' + name + '(' + args.map(value => JSON.s
 const text = id => document.getElementById(id)?.value?.trim() || '';
 const tags = value => [...new Set(String(value || '').split(/[,，、;；\n]/).map(part => part.trim()).filter(Boolean))];
 const scenes = item => Array.isArray(item.scenes) ? item.scenes : tags(item.scene);
-const date = value => value ? e(String(value).slice(0, 16).replace('T', ' ')) : '—';
+const date = value => e(UI.formatDateTime(value));
 const refresh = () => router.nav('strategy', 'banks');
 const view = { tab: 'all', query: '', source: '', status: '', tagSelection: {}, onlySelected: false };
 let questionEditor = null, pendingQuestion = null;
@@ -38,7 +38,7 @@ export function listLibraryQuestions(dimensions = Tags.listTagDimensions()) {
   });
   Tags.registerResourceSeeds('question', rows.map(row => ({id:row.id,title:row.title,seeds:{business:row.business?[row.business]:[],risk:row.scenes}})), {replace:true});
   const labels = new Map(Tags.getResourcesTags('question',rows.map(row=>row.id)).map(row=>[row.id,row]));
-  return assignQuestionDisplayNumbers(rows).map(row => ({...row, tagIds:Object.fromEntries(dimensions.map(d=>[d.id,labels.get(row.id)[d.id]])), tagNames:labels.get(row.id).names}));
+  return assignQuestionDisplayNumbers(rows).map(row => ({...row, updatedAt:UI.latestTimestamp(row.updatedAt,Tags.getResourceTagsEditedAt('question',row.id)), tagIds:Object.fromEntries(dimensions.map(d=>[d.id,labels.get(row.id)[d.id]])), tagNames:labels.get(row.id).names}));
 }
 /** Shared group catalog works before the library page has ever been opened. */
 export function listQuestionGroups() {
@@ -97,7 +97,7 @@ export function questionLibraryPage() {
     { title: '风险场景', width: '180px', render: row => tagText(row.tagNames.risk) },
     {title:'其他标签',width:'180px',render:row=>otherTagText(row.tagNames,customDimensions)},
     { title: '状态', width: '80px', render: row => UI.badge(row.status === 'draft' ? '草稿' : '已发布', row.status === 'draft' ? 'gray' : 'green') },
-    { title: '更新时间', width: '140px', render: row => date(row.updatedAt) },
+    { title: '更新时间', width: '180px', render: row => date(row.updatedAt) },
     { title: '操作', width: '175px', render: questionActions },
   ], pg.slice, '暂无匹配题目');
   const batch=selectedQuestions.size?renderSelectionSummary({count:selectedQuestions.size,unit:'道题目',onlySelected:view.onlySelected,onOnlySelected:'App.qlOnlySelected(this.checked)',onClear:'App.qlClearSelection()'}):'';
@@ -161,7 +161,7 @@ export function resourceGroupsPanel(kind, context) {
   const table = UI.pagedTable('resource-groups-' + kind, [
     { title: '分组名称', render: row => UI.linkBtn(row.name, { onclick: call('rgDetail', kind, row.id) }) + (row.description ? '<div class="faint text-support">' + e(row.description) + '</div>' : '') },
     { title: kindLabel(kind) + '数量', width: '130px', render: row => { const missing = row.memberIds.filter(id => resources.get(id)?.status !== 'published').length; return row.memberIds.length + (missing ? '<div class="ql-error">' + missing + ' 项已不可用</div>' : ''); } },
-    { title: '更新时间', width: '150px', render: row => date(row.updatedAt) },
+    { title: '更新时间', width: '180px', render: row => date(row.updatedAt) },
     { title: '操作', width: '185px', render: row => '<div class="row-actions">' + UI.linkBtn('详情', { onclick: call('rgDetail', kind, row.id) }) + UI.linkBtn('编辑', { onclick: call('rgEdit', kind, row.id), disabled: row.source === 'system' }) + UI.linkBtn('删除', { danger: true, onclick: call('rgDelete', kind, row.id), disabled: row.source === 'system' }) + '</div>' },
   ], rows, '暂无分组，可选择已发布' + kindLabel(kind) + '组建');
   return '<section class="ql-groups">' + filters + UI.card('', table, '', true) + '</section>';
@@ -231,7 +231,7 @@ function renderGroupDetail() {
     {title:'风险场景',width:'170px',render:row=>tagText(row.groupTags.names.risk)},
     {title:'其他标签',width:'170px',render:row=>dimensions.filter(d=>!d.system&&row.groupTags.names[d.id]?.length).map(d=>'<div>'+e(d.name+'：'+row.groupTags.names[d.id].join('、'))+'</div>').join('')||'<span class="faint">—</span>'},
     {title:'状态',width:'80px',render:row=>UI.badge(row.status==='published'?'已发布':row.status==='draft'?'草稿':'不可用',row.status==='published'?'green':'gray')},
-    {title:'更新时间',width:'140px',render:row=>date(row.updatedAt||row.createdAt)},
+    {title:'更新时间',width:'180px',render:row=>date(row.updatedAt||row.createdAt)},
     {title:'来源',width:'70px',render:row=>row.source==='system'?'系统':row.source==='custom'?'自建':'—'},
   ],pg.slice,members.length?'暂无符合筛选条件的成员':'暂无成员');
   UI.drawer(record.name,'<div class="ql-group-detail '+(kind==='question'?'ql-question-group-detail':'')+'"><p class="faint">共 '+members.length+' 个'+kindLabel(kind)+'</p>'+filters+table+UI.pager(pg,'App.rgDetailPage({p})')+'</div>',UI.btn('关闭',{onclick:'App.rgDetailClose()'})+UI.btn('编辑',{onclick:call('rgEdit',kind,id),disabled:record.source==='system'}));

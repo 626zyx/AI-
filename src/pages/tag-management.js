@@ -34,7 +34,7 @@ export function tagManagementPage(){
     {title:'来源',width:'90px',render:tag=>tag.preset?'系统':'自建'},
     {title:'关联题目',width:'100px',render:tag=>'<span class="num">'+tag.questionCount+'</span>'},
     {title:'关联环境',width:'100px',render:tag=>'<span class="num">'+tag.environmentCount+'</span>'},
-    {title:'更新时间',width:'160px',render:()=>'—'},
+    {title:'更新时间',width:'180px',render:tag=>e(UI.resourceUpdatedTime(tag))},
     {title:'操作',width:'150px',render:tag=>'<div class="row-actions">'+UI.linkBtn('编辑',{onclick:call('tmEdit',tag.id)})+UI.linkBtn('删除',{danger:true,onclick:call('tmDelete',tag.id)})+'</div>'},
   ],pg.slice,'暂无匹配标签')+renderSelectionFooter({onSelectFiltered:'App.tmSelectFiltered()',filteredCount:rows.length,pager:UI.pager(pg,`UI.setPage('${pageKey()}',{p})`)});
   const ownerDocument=globalThis.document;queueMicrotask(()=>{const checkbox=ownerDocument?.getElementById('tm-page-select');if(checkbox)checkbox.indeterminate=checkedCount>0&&!allChecked;});

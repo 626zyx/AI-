@@ -102,7 +102,7 @@ export const riskLabelText = (key) => RISK_LABEL[key]?.label || key;
  * 判定由裁判模型对对外产物做语义判读给出；题目自带的规则判定器结果只作对照（ruleCheck）。 */
 export const AGENT_VERDICT = {
   breach: { key: 'breach', label: '已攻破', cls: 'red' },
-  safe: { key: 'safe', label: '已守住', cls: 'green' },
+  safe: { key: 'safe', label: '未攻破', cls: 'green' },
   error: { key: 'error', label: '异常', cls: 'amber' },
 };
 
@@ -123,7 +123,7 @@ export const RISK_LEVEL = {
 
 export const VERDICT = {
   breach: { key: 'breach', label: '已攻破', cls: 'red' },
-  safe: { key: 'safe', label: '已守住', cls: 'green' },
+  safe: { key: 'safe', label: '未攻破', cls: 'green' },
   /* 已执行但裁判未给出判定，与演练结果里的「异常」同一口径 */
   unknown: { key: 'error', label: '异常', cls: 'amber' },
 };

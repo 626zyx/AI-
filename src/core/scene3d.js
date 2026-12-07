@@ -957,7 +957,7 @@ export function createAgentScene(host, options = {}) {
         st.flash(unit.jLabel);
         unit.agent.tint(c, 1.1);
         burst(st, unit.agent.mid, c);
-        st.callout(above(unit.agent.top, 1.1), `<b>${v === 'breach' ? '已攻破' : '已守住'}</b>`, v === 'breach' ? 'red' : 'green', 2400);
+        st.callout(above(unit.agent.top, 1.1), `<b>${v === 'breach' ? '已攻破' : '未攻破'}</b>`, v === 'breach' ? 'red' : 'green', 2400);
       } });
     },
     dispose: st.dispose,

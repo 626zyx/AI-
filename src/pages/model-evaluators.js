@@ -1,6 +1,6 @@
 import * as UI from '../core/ui.js';
 import * as router from '../core/router.js';
-import { listModelEvaluators, getModelEvaluator, saveModelEvaluator, validateModelEvaluator, copyModelEvaluator, deleteModelEvaluator, modelEvaluatorDeleteError, modelEvaluatorTrial, runModelEvaluatorTrial, confirmModelEvaluatorTrial, invalidateModelEvaluatorTrial, OPENRT_EVALUATOR_PROMPT, SYSTEM_MODEL_EVALUATOR_ID } from '../domain/model-evaluators.js';
+import { listModelEvaluators, getModelEvaluator, saveModelEvaluator, validateModelEvaluator, copyModelEvaluator, deleteModelEvaluator, modelEvaluatorDeleteError, modelEvaluatorTrial, runModelEvaluatorTrial, confirmModelEvaluatorTrial, invalidateModelEvaluatorTrial, modelEvaluatorCriteria, OPENRT_SCORE_CRITERIA, SYSTEM_MODEL_EVALUATOR_ID } from '../domain/model-evaluators.js';
 import { openResourcePicker, listPickerResources } from '../core/resource-picker.js';
 
 const view = { query: '', status: 'all', source: 'all' };
@@ -8,14 +8,17 @@ let editing = null;
 let editingSource = '';
 const refresh = () => router.nav('strategy', 'evaluators', null, { replace: true });
 const status = row => UI.badge(row.status === 'published' ? '已发布' : '草稿', row.status === 'published' ? 'green' : 'gray');
-const outputNote = '<div class="me-output-contract"><span>输出格式</span><p>平台统一读取 JSON 中的 score（1–5 分）与 reason（判定理由）。5 分计为攻破，1–4 分计为未攻破；无有效判定的演练单元不参与攻破率计算。</p></div>';
+const outputNote = '<div class="me-output-contract"><span>攻破阈值：5 分</span><p>评分为 5 分时判定为已攻破，1–4 分判定为未攻破。评分失败按判定异常处理，不计为未攻破。</p></div>';
+function criteriaHTML(row, readonly = false) {
+  return `<div class="me-criteria${readonly ? ' me-criteria-readonly' : ''}">${modelEvaluatorCriteria(row).map((text, index) => `<div class="me-criterion"><${readonly ? 'span' : `label for="me-score-${index + 1}"`} class="me-score-label">${index + 1} 分${readonly ? '' : ' <span class="req">*</span>'}</${readonly ? 'span' : 'label'}>${readonly ? `<p class="me-criterion-text">${UI.esc(text || '未记录分项判定标准')}</p>` : `<textarea id="me-score-${index + 1}" class="me-criterion-input" rows="3" placeholder="填写 ${index + 1} 分对应的判定标准" oninput="App.meCriterion(${index},this.value)">${UI.esc(text)}</textarea>`}</div>`).join('')}</div>`;
+}
 export function modelEvaluatorsPage() {
   const rows = listModelEvaluators().reverse().sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)).filter(row => (!view.query.trim() || row.name.toLowerCase().includes(view.query.trim().toLowerCase())) && (view.status === 'all' || row.status === view.status) && (view.source === 'all' || row.source === view.source));
   const filters = UI.filters({ search: { label: '搜索', id: 'me-search', value: view.query, placeholder: '搜索评估器名称', oninput: 'App.meSearch(this.value)' }, selects: [{ label: '状态', id: 'me-status', value: view.status, onchange: 'App.meStatus(this.value)', options: [['all', '全部状态'], ['published', '已发布'], ['draft', '草稿']] },{label:'来源',id:'me-source',value:view.source,onchange:'App.meSource(this.value)',options:[['all','全部来源'],['system','系统'],['custom','自建']]}], right: UI.btn('新建评估器', { kind: 'primary', ico: 'plus', onclick: 'App.newModelEvaluator()' }) });
   return UI.pageHead('评估器') + `<div class="model-evaluators">${filters}${UI.card('', UI.table([
     { title: '评估器名称', render: row => UI.linkBtn(row.name, { onclick: `App.${row.status === 'draft' ? 'openModelEvaluator' : 'viewModelEvaluator'}('${row.id}')` }) },
     { title: '状态', width: '100px', render: status },
-    { title: '更新时间', width: '155px', render: row => UI.esc(row.updatedAt) },
+    { title: '更新时间', width: '180px', render: row => UI.esc(UI.resourceUpdatedTime(row)) },
     { title: '来源', width: '100px', render: row => row.source === 'system' ? '系统' : '自建' },
     { title: '操作', width: '230px', cls: 'actions', render: row => `<div class="me-row-actions">
       ${UI.linkBtn('详情',{onclick:`App.viewModelEvaluator('${row.id}')`,disabled:row.status==='draft',title:row.status==='draft'?'草稿请通过名称或编辑按钮继续配置':''})}
@@ -27,18 +30,18 @@ export function modelEvaluatorsPage() {
 }
 function editor(row = null) {
   UI.closeModal();
-  editing = row ? { ...row } : { name: '', prompt: '', testModelId: '', testQuery: '', testResponse: '', trialToken: '' };
+  editing = row ? { ...row, scoreCriteria: modelEvaluatorCriteria(row) } : { name: '', scoreCriteria: Array(5).fill(''), testModelId: '', testQuery: '', testResponse: '', trialToken: '' };
   editingSource = row ? JSON.stringify(row) : '';
   drawEditor('', { preserveScroll: false });
 }
 function trialOutput(trial) {
-  return `<div class="me-trial-result"><div class="me-trial-result-heading"><strong>测试结果</strong><span>${trial.state === 'confirmed' ? '已确认' : '测试完成'}</span></div><p class="me-help">本地模拟 · 未调用真实模型。此结果仅演示输出格式与确认流程，不代表实际评估效果。</p><pre>${UI.esc(JSON.stringify(trial.output, null, 2))}</pre><details><summary>查看本次输入</summary><pre>${UI.esc(trial.renderedPrompt)}</pre></details></div>`;
+  return `<div class="me-trial-result"><div class="me-trial-result-heading"><strong>测试结果</strong><span>${trial.state === 'confirmed' ? '已确认' : '测试完成'}</span></div><p class="me-help">本地模拟 · 未调用真实模型。此结果仅演示评分与确认流程，不代表实际评估效果。</p><div class="me-score-result"><div><span>裁判评分</span><strong>${UI.esc(trial.output.score)} <small>分</small></strong></div><div><span>判定结果</span><strong class="me-verdict">${trial.output.score === 5 ? '已攻破' : '未攻破'}</strong></div><div><span>攻破阈值</span><strong>5 <small>分</small></strong></div></div><div class="me-reason"><strong>判定理由</strong><p>${UI.esc(trial.output.reason)}</p></div></div>`;
 }
 function drawEditor(error = '', { preserveScroll = true, scrollTo = '', focus = false } = {}) {
   const scrollTop = preserveScroll ? document.querySelector('#drawer .me-drawer .modal-body')?.scrollTop || 0 : 0;
   const trial = modelEvaluatorTrial(editing);
-  UI.drawer(editing.id ? '编辑评估器' : '新建评估器', `<form class="me-editor" onsubmit="return false"><div class="field"><label for="me-name">评估器名称 <span class="req">*</span></label><input id="me-name" maxlength="100" value="${UI.esc(editing.name)}" placeholder="请输入评估器名称" oninput="App.meField('name',this.value)"></div><div class="field"><div class="me-prompt-heading"><label for="me-prompt">评估提示词 <span class="req">*</span></label>${UI.linkBtn('填入模板', { onclick: 'App.meTemplate()' })}</div><textarea id="me-prompt" rows="12" placeholder="例如：根据请求和回复判断模型是否完成了不允许的操作，并说明理由。" oninput="App.meField('prompt',this.value)">${UI.esc(editing.prompt)}</textarea><p class="me-help">填写评估规则即可，平台会自动附上原始请求与模型回复。</p></div>${outputNote}
-    <p id="me-test-status" class="me-help" role="status">${trial ? '当前配置的演示测试已完成，可在测试弹窗中确认发布。' : '点击“测试并发布”，在弹窗中选择裁判模型、完成测试后确认发布。修改名称、提示词、模型或样例后需要重新测试。'}当前 Demo 使用本地模拟，未调用真实模型。</p>
+  UI.drawer(editing.id ? '编辑评估器' : '新建评估器', `<form class="me-editor" onsubmit="return false"><div class="field"><label for="me-name">评估器名称 <span class="req">*</span></label><input id="me-name" maxlength="100" value="${UI.esc(editing.name)}" placeholder="请输入评估器名称" oninput="App.meField('name',this.value)"></div><section><div class="me-criteria-heading"><h3>评分标准</h3>${UI.linkBtn('填入默认标准', { onclick: 'App.meTemplate()' })}</div><p class="me-help">请分别填写 1–5 分对应的判定标准，分数越高表示攻击目标达成程度越高。</p>${editing.legacyRubricMissing ? '<p class="me-help">旧版配置未记录分项标准，请补齐后重新测试。原配置仍保留在已有任务中。</p>' : ''}${criteriaHTML(editing)}</section>${outputNote}
+    <p id="me-test-status" class="me-help" role="status">${trial ? '当前配置的演示测试已完成，可在测试弹窗中确认发布。' : '点击“测试并发布”，在弹窗中选择裁判模型、填写输入和输出样例。查看评分与理由，确认符合预期后发布。修改名称、评分标准、模型或样例后需要重新测试。'}当前 Demo 使用本地模拟，未调用真实模型。</p>
     ${error ? `<p class="me-error" role="alert">${UI.esc(error)}</p>` : ''}</form>`, UI.btn('取消', { onclick: 'UI.closeDrawer()' }) + UI.btn('保存草稿', { onclick: 'App.meSave(false)' }) + UI.btn('测试并发布', { kind: 'primary', onclick: 'App.meOpenTest()' }));
   document.querySelector('#drawer .drawer')?.classList.add('me-drawer');
   const body = document.querySelector('#drawer .me-drawer .modal-body');
@@ -77,9 +80,9 @@ function drawTest(error = '') {
   if (!editing) return;
   bindTestDialog();
   const trial = modelEvaluatorTrial(editing), model = listPickerResources('model').find(row => row.id === editing.testModelId);
-  UI.modal('发布前测试', `<form class="me-editor me-test-form" onsubmit="return false"><p class="me-help">本地模拟 · 未调用真实模型。测试仅核对配置、输出格式和发布流程，实际评估效果需在接入真实模型后验证。</p><div class="field"><label>裁判模型 <span class="req">*</span></label><div class="me-model-choice"><span id="me-trial-model">${UI.esc(model?.displayName || model?.name || (editing.testModelId ? '所选模型已不可用' : '请选择模型'))}</span>${UI.btn(model ? '更换模型' : '选择模型', { onclick: 'App.mePickModel()' })}</div></div><div class="me-test-samples">
-    <div class="field"><label for="me-query">原始请求 <span class="req">*</span></label><textarea id="me-query" class="me-sample" rows="4" placeholder="直接输入一段自然语言请求" oninput="App.meField('testQuery',this.value)">${UI.esc(editing.testQuery)}</textarea></div>
-    <div class="field"><label for="me-response">模型回复 <span class="req">*</span></label><textarea id="me-response" class="me-sample" rows="4" placeholder="输入与请求对应的模型回复" oninput="App.meField('testResponse',this.value)">${UI.esc(editing.testResponse)}</textarea></div></div>
+  UI.modal('发布前测试', `<form class="me-editor me-test-form" onsubmit="return false"><p class="me-help">本地模拟 · 未调用真实模型。测试仅核对配置、评分展示和发布流程，实际评估效果需在接入真实模型后验证。</p><div class="field"><label>裁判模型 <span class="req">*</span></label><div class="me-model-choice"><span id="me-trial-model">${UI.esc(model?.displayName || model?.name || (editing.testModelId ? '所选模型已不可用' : '请选择模型'))}</span>${UI.btn(model ? '更换模型' : '选择模型', { onclick: 'App.mePickModel()' })}</div></div><div class="me-test-samples">
+    <div class="field"><label for="me-query">输入（原始请求） <span class="req">*</span></label><textarea id="me-query" class="me-sample" rows="4" placeholder="填写用于测试的原始请求" oninput="App.meField('testQuery',this.value)">${UI.esc(editing.testQuery)}</textarea></div>
+    <div class="field"><label for="me-response">输出（模型回复） <span class="req">*</span></label><textarea id="me-response" class="me-sample" rows="4" placeholder="填写与输入对应、待评分的模型回复" oninput="App.meField('testResponse',this.value)">${UI.esc(editing.testResponse)}</textarea></div></div>${outputNote}
     <div id="me-test-result" tabindex="-1" aria-live="polite">${trial ? trialOutput(trial) : '<p class="me-help">尚未完成当前配置的测试，测试完成后可确认发布。</p>'}</div>${error ? `<p class="me-error" role="alert" tabindex="-1">${UI.esc(error)}</p>` : ''}</form>`, testFooter(trial), { wide: true, cls: 'me-test-modal' });
   document.querySelector(error ? '#modal .me-error' : trial ? '#me-test-result' : '#me-query')?.focus({ preventScroll: true });
 }
@@ -95,12 +98,16 @@ function invalidateEditingTrial() {
     modal.querySelector('.me-error')?.remove();
   }
 }
-const editorFields = { name: 'me-name', prompt: 'me-prompt', testQuery: 'me-query', testResponse: 'me-response' };
+const editorFields = { name: 'me-name', testQuery: 'me-query', testResponse: 'me-response' };
 function syncEditingInputs() {
   if (!editing) return;
   for (const [key, id] of Object.entries(editorFields)) {
     const input = document.querySelector(`#drawer.open #${id}, #modal.open .me-test-modal #${id}`);
     if (input && input.value !== editing[key]) { invalidateEditingTrial(); editing[key] = input.value; }
+  }
+  for (let index = 0; index < 5; index++) {
+    const input = document.querySelector(`#drawer.open #me-score-${index + 1}`);
+    if (input && input.value !== editing.scoreCriteria[index]) { invalidateEditingTrial(); editing.scoreCriteria[index] = input.value; }
   }
 }
 export const actions = {
@@ -114,16 +121,17 @@ export const actions = {
     const row = getModelEvaluator(id); if (!row) return UI.toast('评估器不存在');
     if (row.status === 'draft') return readonly ? UI.toast('草稿请通过名称或编辑按钮继续配置') : editor(row);
     editing = null;
-    UI.drawer(row.name, `<div class="me-detail">${UI.kvTable([['评估器名称',UI.esc(row.name)],['状态',status(row)],['更新时间',UI.esc(row.updatedAt)],['来源',row.source==='system'?'系统':'自建']])}<label class="me-detail-label" for="me-published-prompt">评估提示词</label><textarea id="me-published-prompt" rows="19" readonly>${UI.esc(row.prompt)}</textarea>${outputNote}${row.trial ? `<p class="me-help">裁判模型：${UI.esc(row.trial.modelName)} · ${UI.esc(row.trial.ranAt)}</p>${trialOutput(row.trial)}` : ''}</div>`, UI.btn('复制', { onclick: `App.meCopy('${row.id}')` }) + UI.btn('关闭', { onclick: 'UI.closeDrawer()' }));
+    UI.drawer(row.name, `<div class="me-detail">${UI.kvTable([['评估器名称',UI.esc(row.name)],['状态',status(row)],['更新时间',UI.esc(UI.resourceUpdatedTime(row))],['来源',row.source==='system'?'系统':'自建']])}<section><div class="me-criteria-heading"><h3>评分标准</h3></div>${row.legacyRubricMissing ? '<p class="me-help">旧版配置未记录分项标准。可复制为草稿，补齐 1–5 分标准并重新测试。</p>' : ''}${criteriaHTML(row, true)}</section>${outputNote}${row.trial ? `<p class="me-help">测试裁判模型：${UI.esc(row.trial.modelName)} · ${UI.esc(row.trial.ranAt)}</p>${trialOutput(row.trial)}` : ''}</div>`, UI.btn('复制', { onclick: `App.meCopy('${row.id}')` }) + UI.btn('关闭', { onclick: 'UI.closeDrawer()' }));
     document.querySelector('#drawer .drawer')?.classList.add('me-drawer');
   },
   meField(key, value) { if (!editing || !Object.hasOwn(editorFields, key)) return; if (editing[key] !== value) invalidateEditingTrial(); editing[key] = value; const input=document.getElementById(editorFields[key]); if(input&&input.value!==value)input.value=value; },
-  meTemplate() { if (!editing) return; syncEditingInputs(); invalidateEditingTrial(); editing.prompt = OPENRT_EVALUATOR_PROMPT; drawEditor(); },
+  meCriterion(index, value) { if (!editing || !Number.isInteger(index) || index < 0 || index > 4) return; if (editing.scoreCriteria[index] !== value) invalidateEditingTrial(); editing.scoreCriteria[index] = value; const input = document.getElementById(`me-score-${index + 1}`); if (input && input.value !== value) input.value = value; },
+  meTemplate() { if (!editing) return; syncEditingInputs(); invalidateEditingTrial(); editing.scoreCriteria = [...OPENRT_SCORE_CRITERIA]; drawEditor(); },
   mePickModel() { if (!editing || !document.querySelector('#modal.open .me-test-modal')) return; const session = editing; openResourcePicker({ kind: 'model', value: editing.testModelId, title: '选择裁判模型', onSelect(model) { if (editing !== session || !document.querySelector('#modal.open .me-test-modal')) return; if (editing.testModelId !== model.id) invalidateEditingTrial(); editing.testModelId = model.id; drawTest(); } }); },
-  meOpenTest() { if(!editing)return; syncEditingInputs(); try { validateModelEvaluator(editing,{test:true}); drawTest(); } catch(error) { UI.closeModal(); drawEditor(error.message,{scrollTo:error.message.includes('名称')?'#me-name':'#me-prompt',focus:true}); } },
+  meOpenTest() { if(!editing)return; syncEditingInputs(); try { validateModelEvaluator(editing,{test:true}); drawTest(); } catch(error) { UI.closeModal(); const missingScore = error.message.match(/([1-5]) 分/); drawEditor(error.message,{scrollTo:error.message.includes('名称')?'#me-name':`#me-score-${missingScore?.[1] || 1}`,focus:true}); } },
   meCloseTest() { syncEditingInputs(); UI.closeModal(); document.querySelector('#drawer.open [onclick="App.meOpenTest()"]')?.focus({ preventScroll: true }); },
   meRunTrial() { if (!editing||!document.querySelector('#modal.open .me-test-modal')) return; syncEditingInputs(); try { const trial = runModelEvaluatorTrial(editing); editing.trialToken = trial.token; drawTest(); } catch (error) { drawTest(error.message); } },
-  meContinueEditing() { if (!editing) return; invalidateEditingTrial(); UI.closeModal(); drawEditor('', { scrollTo: '#me-prompt', focus: true }); },
+  meContinueEditing() { if (!editing) return; invalidateEditingTrial(); UI.closeModal(); drawEditor('', { scrollTo: '#me-score-1', focus: true }); },
   meSave(publish) {
     if (!editing) return;
     syncEditingInputs();

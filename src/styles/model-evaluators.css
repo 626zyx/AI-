@@ -2,7 +2,25 @@
 .model-evaluators .me-row-actions .link-btn{white-space:nowrap;text-align:left;justify-self:start}
 .me-editor,.me-detail{display:grid;gap:22px}
 .me-editor input,.me-editor textarea,.me-detail textarea{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
-.me-editor textarea,.me-detail textarea{min-height:300px;resize:vertical;font-family:var(--font-mono,monospace);font-size:12px;line-height:1.75;padding:12px 14px}
+.me-editor textarea,.me-detail textarea{resize:vertical;font-family:inherit;font-size:13px;line-height:1.7;padding:10px 12px}
+.me-criteria-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.me-criteria-heading h3{margin:0;font-size:14px;font-weight:600}
+.me-criteria{display:grid;gap:14px;margin-top:14px}
+.me-criterion{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:start;gap:12px}
+.me-score-label{padding-top:10px;font-size:13px;font-weight:600;white-space:nowrap}
+.me-editor textarea.me-criterion-input{min-height:84px}
+.me-criteria-readonly{gap:0}
+.me-criteria-readonly .me-criterion{padding:12px 0;border-bottom:1px solid var(--line)}
+.me-criteria-readonly .me-score-label{padding-top:0}
+.me-criterion-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7}
+.me-score-result{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}
+.me-score-result>div{display:grid;gap:6px}
+.me-score-result span{color:var(--muted);font-size:12px}
+.me-score-result strong{font-size:24px;line-height:1.4}
+.me-score-result strong.me-verdict{font-size:17px;align-self:center}
+.me-score-result small{font-size:12px;font-weight:400}
+.me-reason{margin-top:16px;font-size:13px;line-height:1.7}
+.me-reason p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .me-prompt-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .me-prompt-heading label{margin:0}
 .me-help{font-size:12px;line-height:1.7;color:var(--muted);margin:9px 0 0}
