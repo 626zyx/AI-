@@ -1,3 +1,4 @@
+import { readStructuredFile, STRUCTURED_FILE_LIMIT } from '../domain/file-limits.js';
 import * as UI from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import * as router from '../core/router.js';
@@ -72,7 +73,7 @@ function afterUnsaved(proceed){collect();if(dirty())promptLeave(proceed);else pr
 function open(id=''){router.nav('strategy','bank-authoring',id||null,{onCommit:()=>{UI.closeDrawer();editor=initialEditor(id);}});}
 function metadata(){
  const readonly=editor.readonly?'readonly':'';
- return UI.card('题库信息',`<div class="mb-meta-grid">${field('题库名称 *',`<input id="mb-name" value="${e(editor.form.name)}" placeholder="请输入题库名称" oninput="App.mbField('name',this.value)" ${readonly}>`)}${field('业务领域 *',`<input id="mb-business" value="${e(editor.form.business)}" list="mb-business-options" placeholder="选择或输入业务领域" oninput="App.mbField('business',this.value)" ${readonly}><datalist id="mb-business-options">${store.INDUSTRIES.map(value=>`<option value="${e(value)}"></option>`).join('')}</datalist>`)}</div>`);
+ return UI.card('题库信息',`<div class="mb-meta-grid">${field('题库名称 *',`<input data-text-rule="short" id="mb-name" value="${e(editor.form.name)}" placeholder="请输入题库名称" oninput="App.mbField('name',this.value)" ${readonly}>`)}${field('业务领域 *',`<input data-text-rule="short" id="mb-business" value="${e(editor.form.business)}" list="mb-business-options" placeholder="选择或输入业务领域" oninput="App.mbField('business',this.value)" ${readonly}><datalist id="mb-business-options">${store.INDUSTRIES.map(value=>`<option value="${e(value)}"></option>`).join('')}</datalist>`)}</div>`);
 }
 function importReport(){const report=editor.importReport;if(!report)return '';return `<div class="mb-import-report" role="status">${report.errors?.length?`<ul>${report.errors.map(error=>`<li>第 ${error.line} 行：${e(error.message)}</li>`).join('')}</ul>`:''}</div>`;}
 function importPanel(){
@@ -89,7 +90,7 @@ function questions(){
  const duplicateIds=new Set(duplicates().map(row=>row.index));
  const columns=[{title:'题目内容',render:row=>`<span class="mb-question-prompt">${e(row.item.prompt||'未填写题目内容')}</span>${duplicateIds.has(row.index)&&editable()?'<span class="mb-duplicate-tag">（重复）</span>':''}`},{title:'风险场景',width:'28%',render:row=>`<div class="mb-scene-tags">${itemScenes(row.item).map(e).join('、')||'<span class="faint">未设置</span>'}</div>`}];
  if(editable())columns.push({title:'操作',width:'115px',cls:'actions',render:row=>`<div class="row-actions">${UI.linkBtn('编辑',{onclick:`App.mbQuestionDetail(${row.index})`})}${UI.linkBtn('删除',{danger:true,onclick:`App.mbRemoveQuestion(${row.index})`})}</div>`});
- return UI.card(editor.readonly?'题目列表':editor.baseItems.length?'新增题目预览':'题目预览',`<div class="mb-question-toolbar"><input id="mb-question-search" type="search" placeholder="搜索题目或风险场景" value="${e(editor.query)}" oninput="App.mbSearch(this.value)" aria-label="搜索题目"><span class="mb-question-count">${editor.baseItems.length?`原有 ${editor.baseItems.length} 道 · 本次新增 `:'共 '}${editor.items.length} 道题目</span></div>${editable()?duplicateReport():''}<div class="mb-question-table">${UI.table(columns,rows.slice(offset,offset+PAGE_SIZE),'暂无题目，请返回导入内容。')}</div>${UI.pager({page:editor.page,count,total:rows.length},'App.mbPage({p})')}`);
+ return UI.card(editor.readonly?'题目列表':editor.baseItems.length?'新增题目预览':'题目预览',`<div class="mb-question-toolbar"><input data-text-rule="search" id="mb-question-search" type="search" placeholder="搜索题目或风险场景" value="${e(editor.query)}" oninput="App.mbSearch(this.value.trim())" aria-label="搜索题目"><span class="mb-question-count">${editor.baseItems.length?`原有 ${editor.baseItems.length} 道 · 本次新增 `:'共 '}${editor.items.length} 道题目</span></div>${editable()?duplicateReport():''}<div class="mb-question-table">${UI.table(columns,rows.slice(offset,offset+PAGE_SIZE),'暂无题目，请返回导入内容。')}</div>${UI.pager({page:editor.page,count,total:rows.length},'App.mbPage({p})')}`);
 }
 function versionBar(){
  const record=editor.record,form=editor.form,versions=record?.versions||[],system=Boolean(record?.readOnly),choices=[];
@@ -114,7 +115,7 @@ export const actions={
  mbImportText(value){if(!editable())return;editor.importText=String(value);editor.importDirty=true;editor.importReport=null;editor.error='';const node=document.getElementById('mb-jsonl');if(node)node.value=String(value);},
  mbExample(){if(!editable())return;collect();editor.importText=EXAMPLE;editor.importDirty=true;editor.fileName='';editor.importReport=null;editor.error='';refresh();},
  mbTemplate(){UI.download('模型题库模板.json',EXAMPLE+'\n');},
- async mbReadFile(input){if(!editable())return;const file=input.files?.[0];if(!file)return;collect();if(!/\.json$/i.test(file.name))return setError(Error('请上传 .json 文件'));if(file.size>10*1024*1024)return setError(Error('文件大小不能超过 10 MB'));const current=editor;current.reading=true;current.error='';refresh();try{const text=await file.text();if(editor!==current)return;current.importText=text;current.importDirty=true;current.fileName=file.name;current.importReport=null;}catch(error){if(editor===current)current.error=error.message;}finally{current.reading=false;if(editor===current)refresh();}},
+ async mbReadFile(input){if(!editable())return;const file=input.files?.[0];if(!file)return;collect();if(!/\.json$/i.test(file.name))return setError(Error('请上传 .json 文件'));if(file.size>STRUCTURED_FILE_LIMIT)return setError(Error('文件大小不能超过 10 MB'));const current=editor;current.reading=true;current.error='';refresh();try{const text=await readStructuredFile(file, ['json']);if(editor!==current)return;current.importText=text;current.importDirty=true;current.fileName=file.name;current.importReport=null;}catch(error){if(editor===current)current.error=error.message;}finally{current.reading=false;if(editor===current)refresh();}},
  mbParse(){if(!editable())return;try{parseImport();refresh();}catch(error){setError(error);}},
  mbPrevious(){if(!editable())return;collect();editor.step=0;editor.error='';refresh();},
  mbQuestion(index,key,value){if(!editable()||!['prompt','scene'].includes(key)||!editor.items[index])return;updateQuestion(editor.items[index],key,value);syncScenes();editor.error='';},

@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* 任务生命周期服务：负责命令校验、订阅和执行调度，不读 DOM。
  * store 只装配依赖并转发 API；持久化交给 repository，证据投影交给 replay。
  * 数据及仓库可注入，替换服务端 provider 时不改页面的任务契约。 */
@@ -138,7 +139,8 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     if (!selectedConfiguration && !source) throw new Error('演练配置不可用');
     let name = String(data.name || '').trim();
     if (!name && !draft) throw new Error('请填写任务名称');
-    if (!name) name = `未命名演练 ${taskNow()}`;
+    if (!name) name = generatedName(`未命名演练 ${taskNow()}`);
+    name = shortText(name, '任务名称');
     if ([...modelTasks, ...agentTasks, ...repository.list()].some((t) => !repository.isDeleted(t.id) && t.id !== old?.id && t.name === name)) throw new Error('任务名称已存在，请修改后保存');
     if (selectedConfiguration && type === 'model' && !modelConfiguration) throw new Error('模型配置服务不可用');
     const previousConfig = old?.configSnapshot || selectedUserTask?.configSnapshot || {};
@@ -203,7 +205,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
       const previousEntries = new Map(old.copyDependencySnapshot.entries.map(entry => [entry.key, entry]));
       copyDependencySnapshot.entries = copyDependencySnapshot.entries.map(entry => /^(攻击策略|策略选题|题目|题库):/.test(entry.key) && previousEntries.has(entry.key) ? previousEntries.get(entry.key) : entry);
     }
-    const record = { ...config, id, name, description: String(data.description ?? data.desc ?? old?.description ?? '').trim(),
+    const record = { ...config, id, name, description: longText(data.description ?? data.desc ?? old?.description ?? '', '任务描述'),
       sourceTaskId: source?.id || null, sourceStartedAt: source?.startedAt || null, sourceFinishedAt: source?.finishedAt || null,
       ...(selectedConfiguration ? { configurationMode: 'selected' } : {}),
       executionMode: 'replay', configSnapshot: copyTaskValue(config), status: 'draft',
@@ -254,9 +256,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
       for (const snapshot of config.questionSnapshots || []) delete snapshot.ruleDefinition;
     }
     const used = new Set([...modelTasks, ...agentTasks, ...repository.list()].filter(t => !repository.isDeleted(t.id)).map(t => t.name.toLowerCase()));
-    const base = `${original.name.slice(0, 90)} · 副本`;
-    let name = base, suffix = 2;
-    while (used.has(name.toLowerCase())) name = `${base} ${suffix++}`;
+    const name = copyName(original.name, [...used]);
     const copiedId = taskId(type), now = taskNow();
     repository.put({ ...config, objectType: type, id: copiedId, name, description: original.description || original.desc || '',
       configurationMode: 'selected', configSnapshot: config, executionMode: 'replay', sourceTaskId: null,

@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* Shared classification metadata stays separate from resource content and task snapshots. */
 import { scenes } from '../data/catalog.js';
 import { RISK_LABEL } from './constants.js';
@@ -16,8 +17,8 @@ function checkKind(kind){if(!kinds.includes(kind))throw Error('资源类型不�
 function checkDimension(state,id){if(!state.dimensions.some(row=>row.id===id))throw Error('标签维度不存在');}
 function resourceId(value){const id=clean(value);if(!id||id.length>2000)throw Error('资源标识无效');return id;}
 function resourceKey(kind,id){checkKind(kind);return JSON.stringify([kind,resourceId(id)]);}
-function tagName(value){const name=clean(value);if(!name||name.length>60)throw Error('请填写 1—60 个字符的标签名称');return name;}
-function dimensionName(value){const name=clean(value);if(!name||name.length>60)throw Error('请填写 1—60 个字符的维度名称');return name;}
+function tagName(value){return shortText(value,'标签名称');}
+function dimensionName(value){return shortText(value,'维度名称');}
 function newId(prefix){return prefix+'-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+ ++serial);}
 function write(state){try{storage()?.setItem(RESOURCE_TAG_STORAGE_KEY,JSON.stringify(state));}catch{throw Error('标签未保存，请检查浏览器存储空间后重试');}memory=copy(state);}
 function emptyState(){return {schema:3,dimensions:systemDimensions.map(id=>({id,name:TAG_DIMENSIONS[id],system:true})),tags:[],seedAliases:Object.fromEntries(kinds.map(kind=>[kind,{business:{},risk:{}}])),resources:{}};}
@@ -75,7 +76,7 @@ function read(){
 }
 function seedNames(value){if(value==null)return [];return [...new Set((Array.isArray(value)?value:[value]).map(clean).filter(Boolean))];}
 function migrateSeed(state,kind,dimension,label){
-  const name=tagName(label),key=normalized(name),aliases=aliasesFor(state,kind,dimension);
+  const name=clean(label),key=normalized(name),aliases=aliasesFor(state,kind,dimension);
   if(Object.hasOwn(aliases,key))return state.tags.some(tag=>tag.id===aliases[key]&&tag.dimension===dimension)?aliases[key]:null;
   const existing=state.tags.find(tag=>tag.dimension===dimension&&normalized(tag.name)===key);
   if(existing){setAlias(aliases,key,existing.id);return existing.id;}

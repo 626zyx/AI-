@@ -1,3 +1,5 @@
+import { assertStructuredText } from './file-limits.js';
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 import { listAssets, listAssetVersions, getPlatformConnection } from './asset-intake.js';
 import { registerApplicationTargetDirectory } from './application-target.js';
 
@@ -111,6 +113,7 @@ function recordErrors(data) {
   if (!data.assetId) errors.push('请填写资产 ID');
   else if (data.assetId.length > 120 || /[\u0000-\u001f\u007f]/.test(data.assetId)) errors.push('资产 ID 最长 120 个字符，不能包含控制字符');
   if (!data.name) errors.push('请填写资产名称');
+  else { const error=textError(data.name,'short','资产名称'); if(error)errors.push(error); }
   if (!data.enterpriseVersion) errors.push('请填写版本');
   if (!data.sourceStatus) errors.push('请填写发布状态');
   if (!data.addressType) errors.push('请选择地址类型');
@@ -247,6 +250,7 @@ function parseCsv(text) {
   return rows.map((cells, index) => ({ row: index + 1, raw: Object.fromEntries(headers.map((header, column) => [header, cells[column] || ''])), malformed: cells.length !== headers.length }));
 }
 export function previewApplicationCsv(text) {
+  assertStructuredText(text);
   const current = state().assets, parsed = parseCsv(text);
   const counts = new Map();
   parsed.forEach(({ raw }) => counts.set(clean(raw.assetId), (counts.get(clean(raw.assetId)) || 0) + 1));

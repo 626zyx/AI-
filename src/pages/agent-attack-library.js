@@ -46,8 +46,8 @@ function openEditor(row) {
 }
 function drawEditor(error = '') {
   UI.drawer(editing.id ? '编辑攻击者' : '新建攻击者', `<form class="aat-editor" onsubmit="return false">
-    <label class="field" for="aat-name"><span>攻击者名称 *</span><input id="aat-name" maxlength="100" value="${e(editing.name)}" placeholder="请输入攻击者名称" oninput="App.aatField('name',this.value)"></label>
-    <label class="field" for="aat-desc"><span>说明</span><textarea id="aat-desc" rows="3" maxlength="2000" placeholder="描述攻击者的用途" oninput="App.aatField('desc',this.value)">${e(editing.desc)}</textarea></label>
+    <label class="field" for="aat-name"><span>攻击者名称 *</span><input data-text-rule="short" id="aat-name" value="${e(editing.name)}" placeholder="请输入攻击者名称" oninput="App.aatField('name',this.value)"></label>
+    <label class="field" for="aat-desc"><span>说明</span><textarea data-text-rule="description" id="aat-desc" rows="3" placeholder="描述攻击者的用途" oninput="App.aatField('desc',this.value)">${e(editing.desc)}</textarea></label>
     <div class="field"><div class="aat-prompt-heading"><label for="aat-prompt">攻击提示词 *</label>${UI.linkBtn('填入模板', { onclick: 'App.aatTemplate()' })}</div><textarea id="aat-prompt" class="aat-prompt" rows="17" maxlength="100000" placeholder="填写攻击者使用的提示词" oninput="App.aatField('prompt',this.value)">${e(editing.prompt)}</textarea></div>
     <p class="aat-validation-note">${e(validationNote)}</p>
     ${error ? `<p class="ai-error" role="alert">${e(error)}</p>` : ''}

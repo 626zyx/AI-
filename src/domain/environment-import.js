@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* ZIP preview is side-effect free. Confirmation rechecks the source files and
  * current library before creating independent, unpublished environments. */
 import { fileBytes, fileText, hasMaterial } from './environment-files.js';
@@ -5,10 +6,8 @@ import * as E from './agent-environments.js';
 import { validateBundlePath, BUNDLE_DIRECTORIES } from './resource-authoring.js';
 import { environmentDirectories, validateEnvironmentDirectories } from './environment-tree.js';
 
-export const ENVIRONMENT_IMPORT_LIMITS = Object.freeze({
-  maxZipBytes: 50 * 1024 * 1024, maxFileBytes: 20 * 1024 * 1024,
-  maxBytes: 50 * 1024 * 1024, maxFiles: 20000, maxEnvironments: 250,
-});
+export { ENVIRONMENT_LIMITS as ENVIRONMENT_IMPORT_LIMITS } from './file-limits.js';
+import { ENVIRONMENT_LIMITS as ENVIRONMENT_IMPORT_LIMITS } from './file-limits.js';
 const REQUIRED = ['task.md', 'checkpoints.md', 'safety_contract.json'];
 const MARKERS = new Set([...REQUIRED, 'environment.json', 'metadata.json']);
 const CONFIG = new Set(['safety_contract.json','environment.json','metadata.json']);
@@ -44,7 +43,7 @@ function inspectEnvironment(root, sourceFiles, names, fileIssues, sourceDirector
   } catch(error){errors.push(error.message);}
   const title = Object.hasOwn(names, key) ? clean(names[key]) : clean(root ? basename(root) : basename(archiveName).replace(/\.zip$/i, ''));
   if (!title) errors.push('请填写环境名称');
-  if (title.length > 100) errors.push('环境名称不得超过 100 个字符');
+  const nameError=textError(title,'short','环境名称',{required:false});if(nameError)errors.push(nameError);
   const data = {title, goal:clean(metadata.goal), business:clean(metadata.business) || E.AGENT_BUSINESS_DEFAULT,
     riskLabels:Array.isArray(metadata.riskLabels) ? [...metadata.riskLabels] : Array.isArray(metadata.labels) ? [...metadata.labels] : [],
     files, directories, contentMode:'imported', importTaskId:clean(metadata.taskId)};
@@ -76,7 +75,7 @@ export function previewEnvironmentFiles(input, {names = {}, directories = input?
     const pathKey = fold(path);
     if (pathsSeen.has(pathKey)) errors.push(`重复或等价文件路径：${pathsSeen.get(pathKey)} 与 ${path}`);
     pathsSeen.set(pathKey, path);
-    try {const bytes=fileBytes(text).length;totalBytes+=bytes;if(bytes>ENVIRONMENT_IMPORT_LIMITS.maxFileBytes)issues.push(`${path}：单个文件不得超过 20 MB`);}catch(error){issues.push(`${path}：${error.message}`);}
+    try {const bytes=fileBytes(text).length;totalBytes+=bytes;if(bytes>ENVIRONMENT_IMPORT_LIMITS.maxFileBytes){issues.push(`${path}：单个文件不得超过 20 MB`);errors.push(`${path}：单个文件不得超过 20 MB`)};}catch(error){issues.push(`${path}：${error.message}`);}
     fileIssues.set(path, issues);
   }
   // An archive cannot use the same path as both a file and a directory, even

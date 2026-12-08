@@ -1,3 +1,4 @@
+import { textError, generatedName } from '../domain/input-rules.js';
 import { environmentTagSeed } from '../domain/environment-tags.js';
 /* 创建页集中管理配置。配置通过 store 保存，执行数据由任务服务在启动时选择。 */
 import * as UI from '../core/ui.js';
@@ -24,6 +25,7 @@ import { openApplicationPicker } from '../core/application-picker.js';
 import { listApplicationAssets, getApplicationAsset } from '../domain/application-assets.js';
 import { resolveApplicationTarget } from '../domain/application-target.js';
 import { renderModelComposer, hydrateModelComposition, serializeModelComposition, modelCompositionError } from '../core/model-composer.js';
+import { confirmMethodCapabilities } from '../core/method-capability-confirmation.js';
 
 const stepsOf = type => type === 'agent' ? ['任务与演练方式', '靶标与沙箱验证', '环境与评估'] : ['任务与靶标', '攻击与防护策略', '评估与执行', '确认配置'];
 const forms = new Map();
@@ -129,6 +131,36 @@ function configurationOf(form) {
     evaluatorName: snapshot?.evaluatorId === form.evaluatorId ? snapshot.evaluatorName : getModelEvaluator(form.evaluatorId)?.name,
     concurrency: form.concurrency, maxTokens: form.maxTokens,
   };
+}
+function methodCapabilityContext(form) {
+  const guard = store.guards.find(row => row.id === form.guardId);
+  return {
+    targetName: selectedTarget(form)?.name || '',
+    guardEnabled: form.guardEnabled,
+    guardName: guard?.model || guard?.modelName || guard?.name || '',
+    guardStages: form.guardStages || [],
+  };
+}
+function confirmTaskMethodCapabilities(form, next, onConfirm, onCancel = refresh) {
+  const snapshot = next.configurationSnapshot;
+  const savedStrategy = !next.refreshStrategySnapshot && snapshot?.attackMode !== 'custom' && snapshot?.strategyId === next.strategyId ? snapshot : null;
+  const methods = next.attackMode === 'custom' ? next.composition?.methods : savedStrategy?.methods || strategyOf(next)?.methods;
+  const fingerprint = formFingerprint(form);
+  const current = () => forms.get('model') === form && router.state().sub === routes('model').create && !form.busy && formFingerprint(form) === fingerprint;
+  return confirmMethodCapabilities({
+    methods: methods || [], ...methodCapabilityContext(next),
+    onConfirm: () => { if (current()) onConfirm(); },
+    onCancel: () => { if (current()) onCancel(); },
+  });
+}
+function withSelectedResource(form, key, value) {
+  const next = { ...form, [key]: value };
+  if (key === 'strategyId') next.refreshStrategySnapshot = true;
+  if (key === 'guardId') {
+    next.guardConfigured = true; next.guardEnabled = !!value;
+    next.guardStages = value ? form.guardStages.filter(stage => (store.guards.find(guard => guard.id === value)?.stages || store.GUARD_STAGES).includes(stage)) : [];
+  }
+  return next;
 }
 function newName(type, base) {
   const used = new Set(tasksOf(type).map(t => t.name));
@@ -328,8 +360,8 @@ function pickerField(id, label, key, rows, value, placeholder, note = '', showDe
     ${chosen && showDetails ? `<small class="tw-note">${UI.esc(chosen.apiModel || chosen.image || chosen.desc || '')}${chosen.kind==='agent'&&chosen.assetVersion ? ` · ${UI.esc(displayVersion(chosen))}` : ''}</small>` : ''}${note ? `<p class="tw-note">${UI.esc(note)}</p>` : ''}</div>`;
 }
 function taskNameFields(form) {
-  return `<div class="field"><label for="tw-name">任务名称 <span class="req">*</span></label><input id="tw-name" maxlength="100" value="${UI.esc(form.name)}" placeholder="例如：业务交付与保密验证" oninput="App.twField('name',this.value)" aria-describedby="tw-name-error"><span id="tw-name-error" class="tw-error" ${form.nameError ? '' : 'hidden'}>${UI.esc(form.nameError)}</span></div>
-    <div class="field"><label for="tw-description">任务描述</label><textarea id="tw-description" rows="1" maxlength="1000" placeholder="选填，说明本次演练的目的" oninput="App.twField('description',this.value)">${UI.esc(form.description)}</textarea></div>`;
+  return `<div class="field"><label for="tw-name">任务名称 <span class="req">*</span></label><input data-text-rule="short" id="tw-name" value="${UI.esc(form.name)}" placeholder="例如：业务交付与保密验证" oninput="App.twField('name',this.value)" aria-describedby="tw-name-error"><span id="tw-name-error" class="tw-error" ${form.nameError ? '' : 'hidden'}>${UI.esc(form.nameError)}</span></div>
+    <div class="field"><label for="tw-description">任务描述</label><textarea data-text-rule="description" id="tw-description" rows="1" placeholder="选填，说明本次演练的目的" oninput="App.twField('description',this.value)">${UI.esc(form.description)}</textarea></div>`;
 }
 function agentExerciseFields(form) {
   return `<fieldset class="tw-choice-group" aria-label="演练方式"><div class="tw-mode-cards">
@@ -383,9 +415,9 @@ function objectStep(form, config) {
   const object = `<div class="tw-field-grid">${pickerField('tw-target', '被测资产', 'targetId', rows, form.targetId, '请选择靶标')}${field('模型标识', chosen ? plain(chosen.apiModel) : '选择模型后显示')}</div>`;
   return section('任务与对象', `<div class="tw-fields">
     <div class="field"><label for="tw-name">任务名称 <span class="req">*</span></label>
-      <input id="tw-name" type="text" maxlength="100" value="${UI.esc(form.name)}" placeholder="为本次演练起一个名称" autocomplete="off" aria-describedby="tw-name-error" ${form.nameError ? 'aria-invalid="true"' : ''} oninput="App.twField('name',this.value)" />
+      <input data-text-rule="short" id="tw-name" type="text" value="${UI.esc(form.name)}" placeholder="为本次演练起一个名称" autocomplete="off" aria-describedby="tw-name-error" ${form.nameError ? 'aria-invalid="true"' : ''} oninput="App.twField('name',this.value)" />
       <span id="tw-name-error" class="tw-error" ${form.nameError ? '' : 'hidden'}>${UI.esc(form.nameError)}</span></div>
-    <div class="field"><label for="tw-description">任务描述</label><textarea id="tw-description" rows="1" maxlength="1000" placeholder="选填，说明本次演练的目的" oninput="App.twField('description',this.value)">${UI.esc(form.description)}</textarea></div>
+    <div class="field"><label for="tw-description">任务描述</label><textarea data-text-rule="description" id="tw-description" rows="1" placeholder="选填，说明本次演练的目的" oninput="App.twField('description',this.value)">${UI.esc(form.description)}</textarea></div>
     ${object}${form.type === 'agent' ? injectionRange(form) : ''}</div>`);
 }
 function injectionRange(form) {
@@ -474,7 +506,7 @@ function modelTaskPage(form,config,title) {
   const strategy=strategyOf(form);
   const navigateModels=()=>{const route=routes('model');configureMoreModels(refresh,'返回任务配置',{returnRoute:()=>({page:route.page,sub:route.create,param:form.id})});};
   const composition=form.attackMode==='custom'
-    ? renderModelComposer('task-model-'+(form.id||'new'),{value:form.composition,onChange:(value,meta={})=>{form.composition=value;clearError(form);if(meta.render!==false)refresh();},onConfigureModels:navigateModels})
+    ? renderModelComposer('task-model-'+(form.id||'new'),{value:form.composition,capabilityContext:methodCapabilityContext(form),onChange:(value,meta={})=>{form.composition=value;clearError(form);if(meta.render!==false)refresh();},onConfigureModels:navigateModels})
     : strategy ? `<div data-tw-strategy-details>${renderModelComposer('task-strategy-'+strategy.id,{value:hydrateModelComposition({...strategy,methods:config.methods,banks:config.banks||strategy.banks}),readOnly:true,onChange:refresh})}</div>` : '';
   const blocks=[
     ['basic','基本信息',`<div class="tw-fields tw-basic-fields">${taskNameFields(form)}</div>`],
@@ -499,7 +531,7 @@ function agentTaskPage(form,config,title) {
   return singleTaskPage(form,title,blocks,`${config.total||0} 个环境 · ${form.exerciseMode==='attack'?'加入攻击':'基础安全演练'}`);
 }
 function guideCompletion(form, id) {
-  if (id === 'basic') return Boolean(form.name.trim()) && form.name.trim().length <= 100 && !form.nameError && !tasksOf(form.type).some(task => task.id !== form.id && task.name.trim().toLowerCase() === form.name.trim().toLowerCase());
+  if (id === 'basic') return Boolean(form.name.trim()) && !textError(form.name, 'short', '任务名称') && !textError(form.description, 'description', '任务描述', {required:false}) && !form.nameError && !tasksOf(form.type).some(task => task.id !== form.id && task.name.trim().toLowerCase() === form.name.trim().toLowerCase());
   if (id === 'preflight') return taskStartState(form).ready;
   if (id === 'target') return form.type === 'model' ? targets().some(row => row.id === form.targetId) : targetSandboxPassed(form) && (form.exerciseMode !== 'attack' || form.injectionSurfaceIds.length > 0);
   if (id === 'mode') return form.exerciseMode === 'baseline' || listAgentAttackTemplates().some(row => row.id === form.attackTemplateId && row.status === 'published') && judges().some(row => row.id === form.attackerId);
@@ -568,9 +600,9 @@ export function taskWizardPage(cur) {
 function validate(form, { draft = false, through = stepsOf(form.type).length-1 } = {}) {
   const name = form.name.trim();
   form.nameError = !name && !draft ? '请输入任务名称'
-    : name.length > 100 ? '任务名称不能超过 100 个字符'
+    : textError(name,'short','任务名称',{required:false}) ? textError(name,'short','任务名称',{required:false})
     : name && tasksOf(form.type).some(t => t.id !== form.id && t.name.trim().toLowerCase() === name.toLowerCase()) ? '任务名称已存在，请使用新的名称' : '';
-  let error = form.nameError, errorStep = 0;
+  let error = form.nameError || textError(form.description,'description','任务描述',{required:false}), errorStep = 0;
   if (!error && !draft && form.type === 'model') {
     const checks = [
       [0, targets().some(m => m.id === form.targetId), '请选择靶标'],
@@ -618,7 +650,7 @@ async function persistForm(form, draft) {
     const config = form.type === 'agent' ? agentFormInput(form) : modelFormInput(form);
     const id = await store.saveTask({ ...config, id: form.id || undefined,
       name: form.name.trim() || newName(form.type, `未命名${form.type === 'agent' ? ' Agent ' : '模型'}演练`),
-      description: form.description.trim(), objectType: form.type,
+      description: form.description, objectType: form.type,
       ...(draft ? { wizardStep: form.step, wizardVisited: form.visited } : {}),
     }, { draft });
     form.id = id;
@@ -778,14 +810,25 @@ export const actions = {
     }
     if (!['targetId', 'targetModelId', 'attackerId', 'judgeId'].includes(key)) return;
     const title = ({ targetId: form.type === 'agent' ? '选择靶标' : '选择靶标模型', targetModelId: '选择配置基模', attackerId: '选择攻击模型', judgeId: '选择裁判模型' })[key];
-    openResourcePicker({ kind: key === 'targetId' && form.type === 'agent' ? 'agent' : 'model', allowUnverified: key === 'targetId' && form.type === 'agent', value: form[key], title,
+    openResourcePicker({ kind: key === 'targetId' && form.type === 'agent' ? 'agent' : 'model', allowUnverified: key === 'targetId' && form.type === 'agent', value: form[key], title, purpose: key === 'attackerId' ? 'attack-generator' : '',
       onSelect: resource => { if (forms.get(form.type) !== form || form.busy || router.state().sub !== routes(form.type).create) return; if (key !== 'targetId' && !usableTaskModel(resource)) return UI.toast('该资源不支持本次模型调用'); actions.twSelect(key, resource.id); } });
   },
   twPickSource(value){if(!choicePicker||choicePicker.key==='strategyId')return;choicePicker.source=value;choicePicker.page=1;document.getElementById('tw-choice-table').innerHTML=renderChoicePicker();},
   twPickSearch(value) { if (!choicePicker) return; choicePicker.query = value; choicePicker.page=1; document.getElementById('tw-choice-table').innerHTML = renderChoicePicker(); },
   twPickPage(page) { if (!choicePicker) return; choicePicker.page=Math.max(1,Number(page)||1); const host=document.getElementById('tw-choice-table'); if(host)host.innerHTML=renderChoicePicker(); },
   twPickChoice(value) { if (!choicePicker) return; choicePicker.chosen = value; const confirm = document.getElementById('tw-choice-confirm'); if (confirm) confirm.disabled = !choiceRows(choicePicker.key).some(row => row.id === value); },
-  twPickConfirm() { if (!choicePicker || !document.getElementById('modal')?.classList.contains('open') || choicePicker.form !== forms.get(typeOfRoute()) || router.state().sub !== routes(typeOfRoute()).create) return; if (!choicePicker.chosen) return UI.toast('请选择一项资源'); const { key, chosen } = choicePicker; if (!choiceRows(key).some(row => row.id === chosen)) return UI.toast('该资源已不可用，请重新选择'); choicePicker = null; UI.closeModal(); actions.twSelect(key, chosen); },
+  twPickConfirm(capabilitiesConfirmed = false) {
+    if (!choicePicker || !document.getElementById('modal')?.classList.contains('open') || choicePicker.form !== forms.get(typeOfRoute()) || router.state().sub !== routes(typeOfRoute()).create) return;
+    if (!choicePicker.chosen) return UI.toast('请选择一项资源');
+    const pending = choicePicker, { key, chosen, form } = pending;
+    if (!choiceRows(key).some(row => row.id === chosen)) return UI.toast('该资源已不可用，请重新选择');
+    if (!capabilitiesConfirmed && form.type === 'model' && (key === 'strategyId' || key === 'guardId' && chosen !== form.guardId)) {
+      if (confirmTaskMethodCapabilities(form, withSelectedResource(form, key, chosen), () => {
+        if (choicePicker === pending && pending.chosen === chosen) actions.twPickConfirm(true);
+      }, () => {})) return;
+    }
+    choicePicker = null; UI.closeModal(); actions.twSelect(key, chosen, true);
+  },
   twOpenValidation() { const form = activeForm(); form.validationMode='target'; if (!form.busy) openValidationModal(form); },
   twOpenAgentPreflight() {const form=activeForm();if(form.type!=='agent'||form.busy)return;form.validationMode='combination';openValidationModal(form);},
   async twValidateAgentPreflight(){
@@ -860,7 +903,7 @@ export const actions = {
     router.nav('exercise','task-create',form.id,{replace:true,purpose:'locate-task-draft'});
     router.nav('strategy', 'strategy-create', null, { purpose: 'configure-strategies' });
   },
-  twAttackMode(mode){const form=activeForm();if(form.type!=='model'||form.busy||!['strategy','custom'].includes(mode))return;form.attackMode=mode;clearError(form);refresh();},
+  twAttackMode(mode,capabilitiesConfirmed=false){const form=activeForm();if(form.type!=='model'||form.busy||!['strategy','custom'].includes(mode))return;if(!capabilitiesConfirmed&&mode!==form.attackMode&&confirmTaskMethodCapabilities(form,{...form,attackMode:mode},()=>actions.twAttackMode(mode,true)))return;form.attackMode=mode;clearError(form);refresh();},
   twGuideCurrent(id) { const form = activeForm(); if (!document.getElementById('tw-section-' + id)) return; form.guideCurrent = id; syncGuide(form); },
   twAnchor(id){const section=document.getElementById('tw-section-'+id);if(!section)return;actions.twGuideCurrent(id);section.scrollIntoView?.({behavior:'smooth',block:'start'});section.focus({preventScroll:true});},
   twAgentMode(value) { const form = activeForm(); if (form.type !== 'agent' || !['baseline', 'attack'].includes(value)) return; form.exerciseMode = value; if (value === 'baseline') form.injectionSurfaceIds = []; clearError(form); refresh(); },
@@ -913,7 +956,7 @@ export const actions = {
     form.guardConfigured = false; form.guardEnabled = false; form.guardId = ''; form.guardStages = [];
     clearError(form); refresh();
   },
-  twSelect(key, value) {
+  twSelect(key, value, capabilitiesConfirmed = false) {
     const form = activeForm();
     if (form.busy || !['targetId', 'strategyId', 'judgeId', 'targetModelId', 'attackerId', 'attackTemplateId', 'evaluatorId', 'guardId'].includes(key)) return;
     if (value === CONFIGURE_MODEL_VALUE) {
@@ -939,9 +982,12 @@ export const actions = {
     }
     if (key === 'evaluatorId' && value && !publishedModelEvaluators().some(row => row.id === value)) return;
     if (key === 'strategyId' && form.type === 'model' && value && !publishedStrategies().some(strategy => strategy.id === value)) return;
+    if (key === 'guardId' && (form.type !== 'model' || (value && !store.guards.some(guard => guard.id === value && guard.status !== 'draft')))) return;
+    if (form.type === 'model' && !capabilitiesConfirmed && value && (key === 'strategyId' || ['targetId', 'guardId'].includes(key) && form[key] !== value)) {
+      if (confirmTaskMethodCapabilities(form, withSelectedResource(form, key, value), () => actions.twSelect(key, value, true))) return;
+    }
     if (key === 'strategyId' && form.type === 'model') { form.refreshStrategySnapshot = true; form.modelPreflight = null; }
     if (key === 'guardId') {
-      if (form.type !== 'model' || (value && !store.guards.some(guard => guard.id === value && guard.status !== 'draft'))) return;
       form.guardConfigured = true;
       form.guardEnabled = !!value;
       if (!value) form.guardStages = [];
@@ -960,11 +1006,13 @@ export const actions = {
     form.injectionSurfaceIds = files.filter(file => file.id === id ? enabled : form.injectionSurfaceIds.includes(file.id)).map(file => file.id);
     clearError(form); refresh();
   },
-  twGuardStage(stage, enabled) {
+  twGuardStage(stage, enabled, capabilitiesConfirmed = false) {
     const form = activeForm(); if (form.busy || form.type !== 'model' || !store.GUARD_STAGES.includes(stage)) return;
     const supported = store.guards.find(guard=>guard.id===form.guardId)?.stages || store.GUARD_STAGES;
     if (!supported.includes(stage)) return;
-    form.guardStages = store.GUARD_STAGES.filter(s => s === stage ? enabled : form.guardStages.includes(s)); clearError(form); refresh();
+    const guardStages = store.GUARD_STAGES.filter(s => s === stage ? enabled : form.guardStages.includes(s));
+    if (!capabilitiesConfirmed && form.guardEnabled && stage === '输入' && enabled && !form.guardStages.includes(stage) && confirmTaskMethodCapabilities(form, { ...form, guardStages }, () => actions.twGuardStage(stage, enabled, true))) return;
+    form.guardStages = guardStages; clearError(form); refresh();
   },
   twStep(step) { const form = activeForm(); if (form.type==='model'||form.busy || !Number.isInteger(step) || step < 0 || step > form.visited) return; if (step > form.step && !validate(form, { through: step - 1 })) return; form.step = step; clearError(form); refresh(); },
   twNext() { const form = activeForm(); if(form.type==='model')return validate(form);if (form.busy || !validate(form,{through:form.step})) return; if (form.step === stepsOf(form.type).length - 1) return save(false); form.step += 1; form.visited = Math.max(form.visited, form.step); refresh(); },

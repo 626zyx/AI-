@@ -1,3 +1,6 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
+import { assertEnvironmentCapacity } from './environment-capacity.js';
+import { ENVIRONMENT_LIMITS } from './file-limits.js';
 /* Agent 环境库接口。已发布快照只读；生成与检查仅在本地演示。 */
 import { fiveTaskBank } from '../data/five-task-batch.js';
 import { validateBundlePath, bundleZip, readBundleZip, BUNDLE_DIRECTORIES } from './resource-authoring.js';
@@ -121,13 +124,13 @@ const normalizedTitle = title => String(title || '').trim().normalize('NFKC').to
 export function environmentNameError(title, excludeId) {
   const value=String(title || '').trim();
   if(!value)return '请填写环境名称';
-  if(value.length>100)return '环境名称不得超过 100 个字符';
+  const error=textError(value,'short','环境名称');if(error)return error;
   return [...builtins,...custom].some(q=>q.id!==excludeId&&normalizedTitle(q.title)===normalizedTitle(value))?'环境名称已存在，请更换名称':'';
 }
 export function uniqueEnvironmentName(base='未命名环境') {
-  base=String(base).trim().slice(0,100)||'未命名环境';
+  base=generatedName(base)||'未命名环境';
   let name=base,index=0;
-  while(environmentNameError(name)){const suffix=`（${++index}）`;name=base.slice(0,100-suffix.length)+suffix;}
+  while(environmentNameError(name)){const suffix=`（${++index}）`;name=generatedName(base,suffix);}
   return name;
 }
 // Reconcile duplicates left by older demo versions without removing their files.
@@ -157,6 +160,7 @@ export function saveAgentQuestion(data) {
   const title = String(data.title ?? previous?.title ?? uniqueEnvironmentName()).trim();
   const nameError=environmentNameError(title,previous?.id);if(nameError)throw Error(nameError);
   const inputFiles = data.files || previous?.files || {};
+  assertEnvironmentCapacity(inputFiles);
   for (const [path, text] of Object.entries(inputFiles)) { validateBundlePath(path); fileBytes(text); }
   const files = environmentFiles(inputFiles);
   const inputDirectories = data.directories ?? previous?.directories ?? [];
@@ -330,13 +334,14 @@ function importedQuestions(value) {
 }
 export function prepareAgentImport(value, defaults = {}) {
   const items = importedQuestions(typeof value === 'string' ? JSON.parse(value) : value);
-  if (!items.length || items.length > 100) throw new Error('一次导入1—100个环境');
+  if (!items.length || items.length > ENVIRONMENT_LIMITS.maxEnvironments) throw new Error('一次导入1—250个环境');
   const prepared = items.map((item, index) => {
     if (!item.files || Array.isArray(item.files) || typeof item.files !== 'object') throw new Error(`第${index + 1}个环境缺少文件内容`);
     for (const [path, text] of Object.entries(item.files)) { validateBundlePath(path); if (typeof text !== 'string') throw new Error(`${path} 必须是文本`); }
     const title = item.title || item.name || item.files['task.md']?.match(/^#\s+(.+)$/m)?.[1] || `导入环境 ${index + 1}`;
     return { ...defaults, title, goal: item.goal || '', business: item.business || defaults.business || AGENT_BUSINESS_DEFAULT, riskLabels: item.riskLabels || item.labels || defaults.riskLabels || [], files: environmentFiles(item.files), directories:item.directories || [], contentMode: 'imported', importTaskId: item.taskId || '' };
   });
+  assertEnvironmentCapacity(Object.fromEntries(prepared.flatMap((row,index)=>Object.entries(row.files).map(([path,value])=>[index+'/'+path,value]))));
   return prepared;
 }
 export function importAgentQuestions(value, defaults = {}) {
@@ -344,7 +349,7 @@ export function importAgentQuestions(value, defaults = {}) {
   for(const row of rows){const error=environmentNameError(row.title);if(error)throw Error(error);const key=normalizedTitle(row.title);if(seen.has(key))throw Error('同一批次的环境名称重复，请分别修改名称');seen.add(key);}
   return rows.map(saveAgentQuestion);
 }
-export async function importAgentZip(buffer, defaults = {}) { return importAgentQuestions({ files: await readBundleZip(buffer, { maxFiles: 10000, maxBytes: 50 * 1024 * 1024 }) }, defaults); }
+export async function importAgentZip(buffer, defaults = {}) { return importAgentQuestions({ files: await readBundleZip(buffer, {...ENVIRONMENT_LIMITS}) }, defaults); }
 export function exportAgentQuestionZip(id) {
   const question = getAgentQuestion(id); if (!question) throw new Error('环境不存在');
   assertGenerationComplete(question);

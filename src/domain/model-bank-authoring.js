@@ -1,3 +1,5 @@
+import { assertStructuredText } from './file-limits.js';
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* Model-bank editor contract. OpenRT JSONLDataset consumes one record per line,
  * jailbreak_prompt, optional jailbreak_method/image, and retains other columns. */
 import * as Authoring from './resource-authoring.js';
@@ -11,6 +13,7 @@ const itemScenes=item=>scenesOf(item.scenes??item.scene??item.business_scene);
 const sceneLabel=value=>{const label=Authoring.resourceCatalog()?.sceneLabel?.(value);return label&&label!=='—'?label:value;};
 
 export function parseModelBankJson(text,options={}){
+  assertStructuredText(text);
  try{
   const data=typeof text==='string'?JSON.parse(text.replace(/^\uFEFF/,'')):text;
   const rows=Array.isArray(data)?data:data?.items;
@@ -65,7 +68,7 @@ export function getModelBankVersion(id,versionOrCatalogId){
  return version?copy(version):null;
 }
 function metadata(data){
- const name=clean(data.name),business=clean(data.business),scenes=[...new Set((data.items||[]).flatMap(itemScenes))];
+ const name=shortText(data.name,'题库名称'),business=shortText(data.business,'业务领域',{required:false}),scenes=[...new Set((data.items||[]).flatMap(itemScenes))];
  if(!name)throw Error('请输入题库名称');
  return{name,business,scenes};
 }

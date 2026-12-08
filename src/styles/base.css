@@ -536,3 +536,6 @@ select { appearance: none; padding-right: 28px; background-image: none; cursor: 
 .pg-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .filters-right { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; }
+
+/* Character limits are silent; existing forms own their validation messages. */
+.text-rule-optional{font-weight:400;color:var(--muted,#64748b);font-size:12px}

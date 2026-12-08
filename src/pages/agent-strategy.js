@@ -105,9 +105,9 @@ function renderForm() {
   const body = `<div class="form-secs">
     <section class="form-sec"><h3>策略信息</h3>
       <div class="field"><label for="ags-name">策略名称${req}</label>
-        <input type="text" id="ags-name" value="${UI.esc(f.name)}" placeholder="请输入策略名称" oninput="App.agsSet('name',this.value)" /></div>
+        <input data-text-rule="short" type="text" id="ags-name" value="${UI.esc(f.name)}" placeholder="请输入策略名称" oninput="App.agsSet('name',this.value)" /></div>
       <div class="field"><label for="ags-desc">策略描述</label>
-        <textarea id="ags-desc" rows="2" placeholder="选填，说明本策略的用途" oninput="App.agsSet('desc',this.value)">${UI.esc(f.desc)}</textarea></div>
+        <textarea data-text-rule="description" id="ags-desc" rows="2" placeholder="选填，说明本策略的用途" oninput="App.agsSet('desc',this.value)">${UI.esc(f.desc)}</textarea></div>
     </section>
     <section class="form-sec"><h3>攻击方法</h3>
       <div class="field"><label for="ags-method">攻击方法${req}</label>
@@ -206,7 +206,7 @@ export const actions = {
   },
   agsPickAttacker() {
     if (!form) return;
-    openResourcePicker({ kind: 'model', value: form.attackerModelId, title: '选择攻击模型', onSelect: resource => {
+    openResourcePicker({ kind: 'model', value: form.attackerModelId, title: '选择攻击模型', purpose: 'attack-generator', onSelect: resource => {
       if (!usableTaskModel(resource)) return UI.toast('该资源不支持本次模型调用');
       actions.agsSet('attackerModelId', resource.id);
       const control = document.getElementById('ags-att');

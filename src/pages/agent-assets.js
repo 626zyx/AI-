@@ -75,8 +75,8 @@ function renderForm({ preserveScroll = false } = {}) {
   const scrollTop = preserveScroll ? document.querySelector('.agent-onboarding-modal .modal-body')?.scrollTop || 0 : 0;
   const f = form;
   const text = (key, label, placeholder = '', multiline = false, required = false, help = '') => `<div class="field"><label for="agf-${key}">${label}${required ? ' <span class="req">*</span>' : ''}</label>${multiline
-    ? `<textarea id="agf-${key}" rows="2" placeholder="${UI.esc(placeholder)}" oninput="App.agaSet('${key}',this.value)">${UI.esc(f[key] || '')}</textarea>`
-    : `<input id="agf-${key}" type="text" value="${UI.esc(f[key] || '')}" placeholder="${UI.esc(placeholder)}" oninput="App.agaSet('${key}',this.value)" />`}${help ? `<p class="muted text-support">${UI.esc(help)}</p>` : ''}</div>`;
+    ? `<textarea ${key==='description'?'data-text-rule="description"':''} id="agf-${key}" rows="2" placeholder="${UI.esc(placeholder)}" oninput="App.agaSet('${key}',this.value)">${UI.esc(f[key] || '')}</textarea>`
+    : `<input ${key==='name'?'data-text-rule="short"':''} id="agf-${key}" type="text" value="${UI.esc(f[key] || '')}" placeholder="${UI.esc(placeholder)}" oninput="App.agaSet('${key}',this.value)" />`}${help ? `<p class="muted text-support">${UI.esc(help)}</p>` : ''}</div>`;
   const body = `<div class="form-secs">
     <section><h3>基本信息</h3>
       ${text('name', '智能体名称', '平台内显示的名称', false, true)}

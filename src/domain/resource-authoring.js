@@ -1,3 +1,5 @@
+import { assertStructuredText, ENVIRONMENT_LIMITS } from './file-limits.js';
+import { shortText, longText, textError, generatedName } from './input-rules.js';
 import { decodeFile, fileBytes } from './environment-files.js';
 /* 用户题库创作层：原系统资源只读；每次发布产生独立目录标识，旧策略始终可解析旧版本。刷新页面清空。 */
 import { releaseLabel } from './strategy-service.js';
@@ -149,7 +151,9 @@ export function saveAuthoredDraft(data) {
   const clean = clone(data); delete clean.versions; delete clean.catalogId;
   const next = { name: '', business: '通用', goal: '', rule: '', items: [], files: {}, version: '1.0', ...clone(old || {}), ...clean, status: 'draft', createdAt: old?.createdAt || old?.updatedAt || new Date().toISOString(), updatedAt: stamp() };
   if (!['model', 'agent', 'model-method', 'agent-method'].includes(next.kind)) throw new Error('请选择资源类型');
-  if (!String(next.name).trim()) throw new Error('请输入题库名称');
+  next.name=shortText(next.name, '资源名称');
+  if(next.desc!==undefined)next.desc=longText(next.desc);
+  if(next.description!==undefined)next.description=longText(next.description);
   if (next.kind === 'agent') { Object.keys(next.files || {}).forEach(validateBundlePath); next.files = Object.fromEntries(Object.entries(next.files || {}).filter(([path]) => !['utils/evaluator.py', 'utils/test_evaluator.py'].includes(path))); }
   if (next.kind==='model') { next.version=old?.version||'1.0'; if(next.items?.length)next.items=stableQuestionKeys(parseModelImport(next.items),old?.items||[],old?.deletedQuestionKeys||[]); }
   if (old) { Object.assign(old, next); return clone(old); }
@@ -158,6 +162,7 @@ export function saveAuthoredDraft(data) {
 export function newAuthoredVersion(id) { const r = own(id); if (r.status === 'draft') return clone(r); const [major, minor] = r.version.split('.').map(Number); r.version = r.kind==='model'?`${major+1}.0`:`${major}.${minor + 1}`; r.status = 'draft'; r.updatedAt = stamp(); return clone(r); }
 export function publishAuthoredResource(id, note = '') {
   const r = own(id); if (r.status === 'published') return clone(r);
+  note=longText(note,'发布说明');
   if (r.kind === 'model') { if (!r.items.length) throw new Error('请至少保留一条有效题目'); r.items = parseModelImport(r.items); }
   else if (isMethodResource(r.kind)) { if (!r.template?.trim()) throw new Error('请填写攻击模板'); const variable = r.kind === 'model-method' ? '{{prompt}}' : '{{goal}}'; if (!r.template.includes(variable)) throw new Error(`攻击模板需保留 ${variable} 占位符`); }
   else { const result = validateBundle(r.files); if (!result.valid) throw new Error(result.errors[0]); }
@@ -190,6 +195,7 @@ export function parseCsv(text) {
   return rows.map((values, i) => { if (values.length !== headers.length) throw new Error(`CSV 第 ${i + 2} 行列数不一致`); return Object.fromEntries(headers.map((key, n) => [key, values[n]])); });
 }
 export function parseModelImport(value, format = 'json') {
+  if(typeof value==='string')assertStructuredText(value);
   let data;
   if (format === 'csv') data = parseCsv(value);
   else if (format === 'jsonl') {
@@ -264,7 +270,8 @@ export const openRtJsonl = items => modelQuestionRecords(items).map(record=>JSON
 export const openRtJson = items => JSON.stringify(modelQuestionRecords(items),null,2)+'\n';
 export function validateBundlePath(path) { if (!path || path.length > 200 || path.startsWith('/') || path.includes('\\') || /[\u0000-\u001f:]/.test(path) || path.split('/').some(p => !p || p === '.' || p === '..')) throw new Error('只允许包内相对路径，不允许上级目录、绝对路径或反斜杠'); return true; }
 export const BUNDLE_DIRECTORIES = Symbol.for('openart.bundle.directories');
-export async function readBundleZip(buffer, { maxFiles = 500, maxBytes = 20 * 1024 * 1024, maxFileBytes = 2 * 1024 * 1024, preserveRoot = false, allowBinary = false } = {}) {
+export async function readBundleZip(buffer, { maxFiles = ENVIRONMENT_LIMITS.maxFiles, maxBytes = ENVIRONMENT_LIMITS.maxBytes, maxFileBytes = ENVIRONMENT_LIMITS.maxFileBytes, preserveRoot = false, allowBinary = false } = {}) {
+  if (buffer.byteLength > ENVIRONMENT_LIMITS.maxZipBytes) throw new Error('ZIP 压缩包不得超过 50 MB');
   if (![maxFiles,maxBytes,maxFileBytes].every(value=>Number.isSafeInteger(value)&&value>0)) throw new Error('ZIP 读取限制无效');
   let bytes;
   if (buffer instanceof ArrayBuffer) bytes = new Uint8Array(buffer);

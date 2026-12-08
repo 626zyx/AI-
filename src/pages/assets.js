@@ -61,7 +61,7 @@ function renderForm() {
     ${lock ? '<p class="faint text-support">该模型已被演练任务、策略或智能体引用，为保证历史结果可追溯，只能更换 API Key。</p>' : ''}
     <div class="form-row">
       <div class="field"><label for="mf-name">模型名称${req}</label>
-        <input type="text" id="mf-name" ${lock} value="${UI.esc(f.name)}" placeholder="平台内显示，如 DeepSeek-V3" oninput="App.mfField('name',this.value)" />
+        <input data-text-rule="short" type="text" id="mf-name" ${lock} value="${UI.esc(f.name)}" placeholder="平台内显示，如 DeepSeek-V3" oninput="App.mfField('name',this.value)" />
         <span class="faint text-support">只用于平台内展示和筛选。</span></div>
       <div class="field"><label for="mf-model">请求模型标识（model）${req}</label>
         <input type="text" id="mf-model" ${lock} value="${UI.esc(f.apiModel)}" placeholder="如 deepseek-chat、qwen-flash" oninput="App.mfField('apiModel',this.value)" />

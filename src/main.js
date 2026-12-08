@@ -1,3 +1,4 @@
+import { mountTextInputs } from './core/text-inputs.js';
 /* 入口：装配外壳、注册路由、暴露全局 App / UI / Shell。
  * 依赖方向固定：main → pages → core → domain → data，不允许反向。 */
 import './core/reset-demo-data.js';
@@ -59,6 +60,7 @@ import { actions as loginActions } from './pages/demo-login.js';
 initializeDemoSession();
 initializeAssetBridge();
 mountTableActions(document.body);
+mountTextInputs(document);
 
 router.register('posture', 'home', posturePage);
 router.register('home', 'home', welcomePage);

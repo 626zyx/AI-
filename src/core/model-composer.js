@@ -8,6 +8,8 @@ import { openResourcePicker, listPickerResources } from './resource-picker.js';
 import { renderTagFilter, normalizeTagSelection, matchesTagSelection } from './tag-filter.js';
 import { renderSelectionSummary, renderSelectionFooter } from './selection-summary.js';
 import { methodModelRoles, methodModelSelection } from '../domain/method-model-roles.js';
+import { canSelectAttackMethod } from '../domain/method-capabilities.js';
+import { confirmMethodCapabilities } from './method-capability-confirmation.js';
 
 const e=UI.esc,copy=value=>structuredClone(value),contexts=new Map();
 const call=(name,...args)=>e('App.'+name+'('+args.map(value=>JSON.stringify(value)).join(',')+')');
@@ -15,7 +17,7 @@ const methodOf=name=>store.methods.find(method=>method.name.toLowerCase()===Stri
 const parameterLabel=label=>String(label).replace('预置变体','系统变体');
 const methodDescription=method=>(method?.desc||'').replace('由裁判评分','获得评分').replaceAll('裁判反馈','评分反馈').replace('上游预置变体','系统变体');
 const catalogMethods=()=>store.methods.filter(method=>!method.authoringId);
-const canChoose=method=>method&&method.family!=='多模态'&&method.available!==false;
+const canChoose=canSelectAttackMethod;
 const availableModels=()=>listPickerResources('model').filter(model=>model.status==='connected');
 const modelOf=id=>listPickerResources('model').find(model=>model.id===id||model.assetId===id);
 let picker=null,methodEditor=null,questionSummary=null;
@@ -90,7 +92,7 @@ export function serializeModelComposition(value){
 export function modelCompositionError(value,{allowIncomplete=false}={}){
   if(!allowIncomplete&&!value.methods?.length)return '请至少选择一种攻击方法';
   for(const method of value.methods||[]){
-    const def=methodOf(method.name);if(!def||def.available===false||def.family==='多模态')return '所选攻击方法不可用，请重新选择';
+    const def=methodOf(method.name);if(!canChoose(def))return '所选攻击方法不可用，请重新选择';
     for(const param of methodParameterSchema(def.id)){
       const v=method.params?.[param.label];
       if(typeof v!==param.type||param.type==='number'&&(!Number.isFinite(v)||param.integer&&!Number.isSafeInteger(v)||v<param.min||param.max!==undefined&&v>param.max)||param.type==='string'&&!v.trim()||param.options&&!param.options.includes(v))return def.name+'：'+param.label+'的配置无效';
@@ -145,18 +147,18 @@ function showMethodEditor(){
   document.querySelector('#drawer .drawer')?.classList.add('mc-method-config-drawer');
   document.querySelector('#drawer .modal-head .icon-btn')?.setAttribute('onclick','App.mcMethodEditCancel()');
 }
-export function renderModelComposer(key,{value={},readOnly=false,onChange,onConfigureModels}={}){
-  style();const previous=contexts.get(key)||{},context={...previous,key,value:copy(value),readOnly,onChange,onConfigureModels};contexts.set(key,context);
+export function renderModelComposer(key,{value={},readOnly=false,onChange,onConfigureModels,capabilityContext={}}={}){
+  style();const previous=contexts.get(key)||{},context={...previous,key,value:copy(value),readOnly,onChange,onConfigureModels,capabilityContext};contexts.set(key,context);
   const questions=listComposerQuestions(),sources=sourceSelections(context.value,questions),selected=new Set(sources.flatMap(source=>source.questionIds||[])),known=new Set(questions.map(row=>row.id));
   const summary=selected.size?'<div class="mc-count"><strong>'+selected.size+' 道题目</strong></div><div class="mc-question-actions">'+(readOnly?UI.linkBtn('查看已选',{onclick:call('mcViewQuestions',key)}):UI.btn('调整选择',{onclick:call('mcQuestions',key)}))+'</div>':readOnly?'<span class="mc-note">尚未选择题目</span>':UI.btn('选择题目',{onclick:call('mcQuestions',key)});
   const questionBody='<div class="mc-question-overview">'+summary+'</div>'+([...selected].some(id=>!known.has(id))?'<p class="mc-error">'+(readOnly?'部分已选题目已不可用。':'部分已选题目不可用，请重新选择。')+'</p>':'');
   return ('<div class="model-composer'+(readOnly?' is-readonly':'')+'" data-composer="'+e(key)+'">'+section('攻击方法',methodsPanel(context),!readOnly?UI.btn('添加方法',{onclick:call('mcMethods',key)}):'')+section('题目范围',questionBody)+'</div>').replace(/<button\b(?![^>]*\btype\s*=)/g,'<button type="button"');
 }
 function showMethodPicker(){
-  const context=contexts.get(picker.key),query=picker.query.toLowerCase();
+  const context=contexts.get(picker.key),query=picker.query.trim().toLowerCase();
   const rows=catalogMethods().filter(method=>(!query||method.name.toLowerCase().includes(query))&&(!picker.family||method.family===picker.family));
   const page=Math.max(1,Math.min(picker.page,Math.ceil(rows.length/UI.PAGE_SIZE)||1)),slice=rows.slice((page-1)*UI.PAGE_SIZE,page*UI.PAGE_SIZE);picker.page=page;picker.visible=slice;picker.filtered=rows;
-  const filters='<div class="mc-picker-filters"><label class="filter search"><span>搜索</span><input id="mc-method-search" type="search" aria-label="搜索攻击方法" placeholder="搜索方法名称" value="'+e(picker.query)+'" oninput="App.mcPickerQuery(this.value)"></label><label class="filter"><span>类别</span><select aria-label="类别" onchange="App.mcMethodFamily(this.value)"><option value="">全部类别</option>'+[...new Set(catalogMethods().map(method=>method.family))].map(family=>'<option value="'+e(family)+'" '+(picker.family===family?'selected':'')+'>'+e(family)+'</option>').join('')+'</select></label></div>';
+  const filters='<div class="mc-picker-filters"><label class="filter search"><span>搜索</span><input data-text-rule="search" id="mc-method-search" type="search" aria-label="搜索攻击方法" placeholder="搜索方法名称" value="'+e(picker.query)+'" oninput="App.mcPickerQuery(this.value.trim())"></label><label class="filter"><span>类别</span><select aria-label="类别" onchange="App.mcMethodFamily(this.value)"><option value="">全部类别</option>'+[...new Set(catalogMethods().map(method=>method.family))].map(family=>'<option value="'+e(family)+'" '+(picker.family===family?'selected':'')+'>'+e(family)+'</option>').join('')+'</select></label></div>';
   const table=UI.table(methodColumns(context,{selecting:true}),slice,'暂无匹配方法');
   UI.modal('选择攻击方法','<div class="mc-picker mc-method-picker">'+filters+'<p class="mc-note">确认选择后，可在外层列表调整参数和配置依赖模型。</p>'+table+renderSelectionFooter({onSelectFiltered:'App.mcMethodSelectFiltered()',filteredCount:rows.filter(canChoose).length,pager:UI.pager({page,count:Math.ceil(rows.length/UI.PAGE_SIZE)||1,total:rows.length},'App.mcPickerPage({p})')})+'</div>', '<span class="mc-picker-total">已选 '+picker.selected.size+' 种</span>'+UI.btn('取消',{onclick:'App.mcPickerClose()'})+UI.btn('确认选择',{kind:'primary',onclick:'App.mcConfirmMethods()'}),{wide:true});
   document.querySelector('#modal .modal')?.classList.add('mc-method-modal');
@@ -171,7 +173,7 @@ function filteredQuestions(questions,state){
 function questionFilters(state,{searchId,queryAction,sourceAction,tagKey,onTags,groups}){
   const tags=renderTagFilter(tagKey,{getSelection:()=>state.tagSelection,onChange:onTags});
   const groupFilter=groups?'<label class="filter"><span>题目组</span><select aria-label="题目分组" onchange="App.mcQuestionGroup(this.value)"><option value="">全部题目</option>'+groups.map(group=>'<option value="'+e(group.id)+'" '+(state.groupId===group.id?'selected':'')+'>'+e(group.name)+'</option>').join('')+'</select></label>':'';
-  return '<div class="mc-picker-filters mc-question-filters"><label class="filter search"><span>搜索</span><input id="'+searchId+'" type="search" aria-label="搜索题目" placeholder="搜索题目内容" value="'+e(state.query)+'" oninput="App.'+queryAction+'(this.value)"></label>'+groupFilter+tags+'<label class="filter"><span>来源</span><select aria-label="题目来源" onchange="App.'+sourceAction+'(this.value)"><option value="">全部来源</option><option value="system" '+(state.source==='system'?'selected':'')+'>系统</option><option value="custom" '+(state.source==='custom'?'selected':'')+'>自建</option></select></label></div>';
+  return '<div class="mc-picker-filters mc-question-filters"><label class="filter search"><span>搜索</span><input data-text-rule="search" id="'+searchId+'" type="search" aria-label="搜索题目" placeholder="搜索题目内容" value="'+e(state.query)+'" oninput="App.'+queryAction+'(this.value.trim())"></label>'+groupFilter+tags+'<label class="filter"><span>来源</span><select aria-label="题目来源" onchange="App.'+sourceAction+'(this.value)"><option value="">全部来源</option><option value="system" '+(state.source==='system'?'selected':'')+'>系统</option><option value="custom" '+(state.source==='custom'?'selected':'')+'>自建</option></select></label></div>';
 }
 function pendingSources(){
   const seen=new Set(),sources=[];
@@ -223,7 +225,7 @@ export const actions={
   mcFocus(key,name){actions.mcEditMethod(key,name,'params',false);},
   mcParam(key,index,label,value){const context=contexts.get(key),method=context?.value.methods[index];if(!method||context.readOnly)return;const param=methodParameterSchema(methodOf(method.name).id).find(param=>param.label===label);if(!param)return;method.params[label]=param.type==='number'?Number(value):param.type==='boolean'?value==='true':value;changed(context,{render:false});},
   mcRemoveMethod(key,name){const context=contexts.get(key);if(!context||context.readOnly)return;context.value.methods=context.value.methods.filter(method=>method.name!==name);changed(context);},
-  mcGenerator(key,index){const context=contexts.get(key),method=context?.value.methods[index];if(!method||context.readOnly)return;openResourcePicker({kind:'model',value:method.generator,title:'选择攻击生成模型',onSelect:resource=>{method.generator=resource.id;changed(context);}});},
+  mcGenerator(key,index){const context=contexts.get(key),method=context?.value.methods[index];if(!method||context.readOnly)return;openResourcePicker({kind:'model',value:method.generator,title:'选择攻击生成模型',purpose:'attack-generator',onSelect:resource=>{method.generator=resource.id;changed(context);}});},
   mcMethods(key){const context=contexts.get(key);if(!context||context.readOnly)return;picker={type:'methods',key,query:'',family:'',page:1,selected:new Set(context.value.methods.map(method=>method.name)),configs:new Map(context.value.methods.map(method=>[method.name,copy(method)]))};showMethodPicker();},
   mcMethodSelect(name,on){if(picker?.type!=='methods'||!canChoose(methodOf(name)))return;if(on){picker.selected.add(name);if(!picker.configs.has(name))picker.configs.set(name,createMethodInstance(methodOf(name).id));}else picker.selected.delete(name);showMethodPicker();},
   mcMethodPageSelect(on){if(picker?.type!=='methods')return;for(const method of picker.visible.filter(canChoose)){if(on){picker.selected.add(method.name);if(!picker.configs.has(method.name))picker.configs.set(method.name,createMethodInstance(method.id));}else picker.selected.delete(method.name);}showMethodPicker();},
@@ -231,7 +233,7 @@ export const actions={
     const context=contexts.get(key),def=methodOf(name),session=picker,method=inPicker?session?.type==='methods'&&session.key===key&&session.configs.get(name):context?.value.methods.find(row=>row.name===name);
     const role=methodModelRoles(def).find(row=>row.key===roleKey)||methodModelRoles(def)[0];
     if(!context||context.readOnly||!method||!role)return;
-    openResourcePicker({kind:'model',value:methodModelSelection(method,role).id,title:'选择'+role.role,onSelect:resource=>{
+    openResourcePicker({kind:'model',value:methodModelSelection(method,role).id,title:'选择'+role.role,purpose:role.key==='generator'?'attack-generator':'',onSelect:resource=>{
       const active=contexts.get(key);if(!active||active.readOnly)return;
       const current=inPicker?picker===session&&session.selected.has(name)&&session.configs.get(name):active.value.methods.find(row=>row.name===name);if(!current)return;
       if(role.key==='generator')current.generator=resource.id;
@@ -247,7 +249,13 @@ export const actions={
   mcMethodEditSave(){if(!methodEditor)return;const current=methodEditor,context=contexts.get(current.key);if(!context||context.readOnly)return;const error=modelCompositionError({methods:[current.value],banks:[]},{allowIncomplete:true});if(error){current.error=error;document.getElementById('mc-method-edit-error').textContent=error;return;}if(current.mode==='generator')for(const role of methodModelRoles(methodOf(current.name))){const selected=methodModelSelection(current.value,role);if(selected.id&&!availableModels().some(model=>model.id===selected.id||model.assetId===selected.id)){current.error='请选择已连通的'+role.role;document.getElementById('mc-method-edit-error').textContent=current.error;return;}}if(current.inPicker){if(picker?.type!=='methods'||picker.key!==current.key||!picker.selected.has(current.name))return;picker.configs.set(current.name,copy(current.value));methodEditor=null;UI.closeDrawer();showMethodPicker();}else{const index=context.value.methods.findIndex(method=>method.name===current.name);if(index<0)return;context.value.methods[index]=copy(current.value);methodEditor=null;UI.closeDrawer();changed(context);}},
   mcMethodSelectFiltered(){if(picker?.type!=='methods')return;for(const method of (picker.filtered||[]).filter(canChoose)){picker.selected.add(method.name);if(!picker.configs.has(method.name))picker.configs.set(method.name,createMethodInstance(method.id));}showMethodPicker();},
   mcMethodFamily(value){if(picker?.type!=='methods')return;picker.family=value;picker.page=1;showMethodPicker();},
-  mcConfirmMethods(){if(picker?.type!=='methods')return;const context=contexts.get(picker.key);if(context.readOnly)return;context.value.methods=[...picker.selected].map(name=>copy(picker.configs.get(name)||createMethodInstance(methodOf(name).id)));picker=null;UI.closeModal();changed(context);},
+  mcConfirmMethods(){
+    if(picker?.type!=='methods')return;
+    const session=picker,context=contexts.get(session.key);if(!context||context.readOnly)return;
+    const methods=[...session.selected].map(name=>copy(session.configs.get(name)||createMethodInstance(methodOf(name).id)));
+    const commit=()=>{if(picker!==session||contexts.get(session.key)!==context||context.readOnly)return;context.value.methods=methods;picker=null;UI.closeModal();changed(context);};
+    if(!confirmMethodCapabilities({...context.capabilityContext,methods,onConfirm:commit}))commit();
+  },
   mcQuestions(key){const context=contexts.get(key);if(!context)return;const questions=listComposerQuestions(),sources=sourceSelections(context.value,questions);picker={type:'questions',key,questions,query:'',groupId:'',source:'',page:1,manual:new Set(),groups:new Map(),tagSelection:{},onlySelected:false,error:''};for(const source of sources){if(source.type==='group')picker.groups.set(source.groupId,{name:source.name,ids:new Set(source.questionIds)});else for(const id of source.questionIds||[])picker.manual.add(id);}showQuestionPicker();},
   mcQuestionGroup(value){if(picker?.type!=='questions'||contexts.get(picker.key).readOnly)return;picker.groupId=value;picker.page=1;showQuestionPicker();},
   mcQuestionSource(value){if(picker?.type!=='questions')return;picker.source=value;picker.page=1;showQuestionPicker();},

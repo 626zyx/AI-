@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* Published rules evaluate recorded task metrics; drafts never affect events. */
 import { riskTypes, riskLevel, taskMetricValues } from './metrics.js';
 import { RISK_LEVEL } from './constants.js';
@@ -35,14 +36,13 @@ export function metricLabel(rule) {
 export function riskRuleCondition(rule) { return `${metricLabel(rule)}${COMPARISONS[rule.comparison]} ${(rule.threshold * 100).toFixed(1).replace(/\.0$/, '')}%`; }
 function requireManage(scope = 'project') { if (!can('manageRules', scope)) throw new Error('当前角色不能管理此范围的风险规则'); }
 function contentOf(data, previous = {}) {
-  const content = { name: clean(data.name), description: clean(data.description), source: data.source || previous.source || 'model', metricKey: data.metricKey || previous.metricKey || 'asr', comparison: data.comparison || previous.comparison || 'gt', threshold: Number(data.threshold), severity: data.severity || previous.severity || 'high', scope: data.scope || previous.scope || 'project', targetId: clean(data.targetId), owner: clean(data.owner) || '安全运营' };
+  const content = { name: shortText(data.name, '规则名称'), description: longText(data.description), source: data.source || previous.source || 'model', metricKey: data.metricKey || previous.metricKey || 'asr', comparison: data.comparison || previous.comparison || 'gt', threshold: Number(data.threshold), severity: data.severity || previous.severity || 'high', scope: data.scope || previous.scope || 'project', targetId: clean(data.targetId), owner: clean(data.owner) || '安全运营' };
   if (!content.name) throw new Error('请填写风险规则名称');
   if (!RISK_METRICS.some(metric => metric.source === content.source && metric.key === content.metricKey)) throw new Error('请选择适用于该演练类型的指标');
   if (!compare[content.comparison]) throw new Error('请选择有效的比较方向');
   if (data.threshold === '' || data.threshold == null || !Number.isFinite(content.threshold) || content.threshold < 0 || content.threshold > 1) throw new Error('阈值需在 0–100% 之间');
   if (!RULE_LEVELS[content.severity]) throw new Error('请选择风险等级');
   if (!['project', 'org'].includes(content.scope)) throw new Error('请选择有效共享范围');
-  if (content.name.length > 60) throw new Error('规则名称不超过 60 个字');
   return content;
 }
 export function saveRiskRule(data, { publish = false } = {}) {
@@ -53,7 +53,7 @@ export function saveRiskRule(data, { publish = false } = {}) {
   requireManage(content.scope);
   if (publish && !can('publish', content.scope)) throw new Error('当前角色不能发布此范围的规则');
   if (listRiskRules().some(rule => rule.id !== existing?.id && (rule.name === content.name || rule.draft?.name === content.name))) throw new Error('已有同名风险规则');
-  const change = clean(data.change) || (existing ? '更新触发条件' : '首次发布');
+  const change = longText(data.change, '变更说明') || (existing ? '更新触发条件' : '首次发布');
   const item = existing || { id: `risk-user-${Date.now().toString(36)}-${++serial}`, ...content, enabled: true, status: 'draft', version: '', versions: [], draft: null };
   if (!existing) customRules.push(item);
   if (publish) {

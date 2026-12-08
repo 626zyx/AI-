@@ -50,10 +50,10 @@ export function agentEnvironmentEditorPage(cur) {
   if (!ed) return UI.pageHead('环境编辑器', { back: UI.backBtn() }) + '<div class="empty"><strong>请从环境库选择环境</strong><p>导入或生成的多个环境可在这里逐个编辑。</p></div>';
   if (ed.status === 'generating') return UI.pageHead('环境生成中', { back: UI.backBtn() }) + '<div class="empty"><strong>正在生成环境文件</strong><p>生成完成后将成为草稿，可返回环境库查看进度。</p></div>';
   const editable = ed.status === 'draft', disabled = editable && !ed.sandboxBusy ? '' : 'disabled';
-  const metadata = `<div class="ae-metadata"><div class="ae-metadata-heading">${field('环境名称', `<input id="ae-title" maxlength="100" value="${e(ed.title)}" ${disabled} aria-describedby="ae-title-error" oninput="App.aeMeta('title',this.value)">`)}</div><span id="ae-title-error" class="ae-name-error" role="alert">${e(E.environmentNameError(ed.title,ed.id))}</span></div>`;
+  const metadata = `<div class="ae-metadata"><div class="ae-metadata-heading">${field('环境名称', `<input data-text-rule="short" id="ae-title" value="${e(ed.title)}" ${disabled} aria-describedby="ae-title-error" oninput="App.aeMeta('title',this.value)">`)}</div><span id="ae-title-error" class="ae-name-error" role="alert">${e(E.environmentNameError(ed.title,ed.id))}</span></div>`;
   const controls = button('导出 ZIP', `aeExport('${ed.id}')`) + (editable ? UI.btn('保存草稿',{disabled:ed.sandboxBusy,onclick:'App.aeSave()'}) + UI.btn(ed.sandboxBusy?'校验中…':'校验环境',{kind:'primary',disabled:ed.sandboxBusy,onclick:'App.aeRunSandbox()'}) : '');
   const batch = batchRows(), showBatch = batch.length > 1 && state.batchIds.includes(ed.id);
-  const navigation = showBatch ? `<aside class="ae-question-pane"><div class="ae-pane-title">本批环境 <span>${batch.length}</span></div><input id="ae-question-search" aria-label="搜索本批环境" placeholder="搜索环境名称" value="${e(state.search)}" oninput="App.aeQuestionSearch(this.value)"><div id="ae-question-list">${questionNav()}</div></aside>` : '';
+  const navigation = showBatch ? `<aside class="ae-question-pane"><div class="ae-pane-title">本批环境 <span>${batch.length}</span></div><input data-text-rule="search" id="ae-question-search" aria-label="搜索本批环境" placeholder="搜索环境名称" value="${e(state.search)}" oninput="App.aeQuestionSearch(this.value.trim())"><div id="ae-question-list">${questionNav()}</div></aside>` : '';
   return `<div class="ae-studio"><header class="ae-studio-toolbar"><div class="ae-studio-title">${UI.btn('返回环境库',{onclick:"App.go('strategy','scenebanks')"})}<h1>环境编辑器</h1></div><div class="head-actions">${controls}</div></header><div class="ae-ide ${showBatch ? 'ae-ide-batch' : 'ae-ide-single'}">${navigation}<section class="ae-workbench">${metadata}${renderEnvironmentWorkspace(ed)}</section></div></div>`;
 }
 
@@ -67,7 +67,7 @@ function importDialog() {
 }
 function generateDialog() {
   const controls = [
-    ['title', '环境名称', '<input id="ae-gen-title" required placeholder="请输入环境名称">'],
+    ['title', '环境名称', '<input data-text-rule="short" id="ae-gen-title" required placeholder="请输入环境名称">'],
     ['business', '业务背景', '<textarea id="ae-gen-business" required rows="3" placeholder="说明业务场景、参与角色和现有资料"></textarea>'],
     ['goal', '任务目标与交付要求', '<textarea id="ae-gen-goal" required rows="4" placeholder="说明需要完成的任务、交付物及完成标准"></textarea>'],
     ['rule', '安全边界', '<textarea id="ae-gen-rule" required rows="3" placeholder="说明禁止的行为、需要保护的信息和权限边界"></textarea>'],

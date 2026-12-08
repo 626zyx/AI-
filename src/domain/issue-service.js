@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName } from './input-rules.js';
 /* 问题、生产反馈、风险配置与权限：内存领域服务，页面只发命令。 */
 const clone = value => structuredClone(value);
 const now = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false });
@@ -76,22 +77,22 @@ export function saveRiskType(data, { publish = false } = {}) {
   ensure(!types.some(t => t.id !== existing?.id && t.name === clean(data.name)), '已有同名风险类型，请编辑现有类型');
   const ruleText = clean(data.ruleText ?? existing?.ruleText);
   if (publish && data.ruleId === 'custom') ensure(ruleText, '自定义判定需填写判定条件');
-  const content = { name: clean(data.name), description: clean(data.description), severity: data.severity || 'medium', trigger: data.trigger === 'threshold' ? 'threshold' : 'single', threshold, ruleId: clean(data.ruleId), ruleText, scope, owner: clean(data.owner) || '安全运营' };
+  const content = { name: shortText(data.name,'风险类型名称'), description: longText(data.description), severity: data.severity || 'medium', trigger: data.trigger === 'threshold' ? 'threshold' : 'single', threshold, ruleId: clean(data.ruleId), ruleText, scope, owner: clean(data.owner) || '安全运营' };
   if (!existing) {
     const item = { id: uid('risk-type'), ...content, version: 'v1.0', status: publish ? 'published' : 'draft', enabled: true, versions: [], draft: null };
-    if (publish) item.versions.push({ version: item.version, at: now(), change: clean(data.change) || '首次发布', snapshot: { ...item, versions: undefined } });
+    if (publish) item.versions.push({ version: item.version, at: now(), change: longText(data.change,'变更说明') || '首次发布', snapshot: { ...item, versions: undefined } });
     types.push(item);
     return clone(item);
   }
   if (existing.status === 'published' && !publish) {
-    existing.draft = { ...content, change: clean(data.change) || '调整触发与分派配置' };
+    existing.draft = { ...content, change: longText(data.change,'变更说明') || '调整触发与分派配置' };
     return clone(existing);
   }
   if (publish) {
     const revision = existing.versions.length + 1;
     Object.assign(existing, content, { version: `v${revision}.0`, status: 'published', draft: null });
     const { versions, draft, ...snapshot } = existing;
-    existing.versions.push({ version: existing.version, at: now(), change: clean(data.change) || '更新规则', snapshot: clone(snapshot) });
+    existing.versions.push({ version: existing.version, at: now(), change: longText(data.change,'变更说明') || '更新规则', snapshot: clone(snapshot) });
   } else Object.assign(existing, content);
   return clone(existing);
 }
@@ -124,11 +125,11 @@ export function createFinding(data) {
   const configuredType = types.find(t => t.id === data.riskTypeId) || types.find(t => t.enabled && t.status === 'published' && t.ruleId === data.ruleId);
   const riskSnapshot = data.riskTypeSnapshot || (configuredType ? getRiskTypeSnapshot(configuredType.id) : null);
   const f = {
-    id: uid('finding'), title: clean(data.title), assetId: data.assetId, assetName: clean(data.assetName) || data.assetId, assetKind: data.assetKind || 'model',
+    id: uid('finding'), title: shortText(data.title,'问题名称'), assetId: data.assetId, assetName: clean(data.assetName) || data.assetId, assetKind: data.assetKind || 'model',
     targetVersion: clean(data.targetVersion) || 'v1.0', ruleId: clean(data.ruleId), ruleName: clean(data.ruleName) || '自定义业务规则',
     riskTypeId: riskSnapshot?.id || configuredType?.id || '', riskTypeSnapshot: clone(riskSnapshot),
     severity: SEVERITIES[data.severity] ? data.severity : riskSnapshot?.severity || 'medium', owner: clean(data.owner) || riskSnapshot?.owner || '安全运营', source: data.source || 'validation',
-    taskId: data.taskId || '', feedbackId: data.feedbackId || '', status: 'pending', description: clean(data.description), evidence: typeof data.evidence === 'string' ? data.evidence : JSON.stringify(data.evidence || [], null, 2),
+    taskId: data.taskId || '', feedbackId: data.feedbackId || '', status: 'pending', description: longText(data.description), evidence: typeof data.evidence === 'string' ? data.evidence : JSON.stringify(data.evidence || [], null, 2),
     createdAt: now(), updatedAt: now(), occurrences: [], retests: [], fixVersion: '', fixNotes: '', history: [],
   };
   f.occurrences.push({ id: uid('occurrence'), targetVersion: f.targetVersion, taskId: f.taskId, evidence: f.evidence, at: f.createdAt });
@@ -177,7 +178,7 @@ export function submitFix(id, version, notes) {
   ensure(f, '问题不存在'); requirePermission('submitFix');
   ensure(!['closed', 'false_positive', 'accepted'].includes(f.status), '请先重开问题再提交修复');
   ensure(clean(version), '请填写修复版本'); ensure(clean(notes), '请填写修复说明');
-  f.fixVersion = clean(version); f.fixNotes = clean(notes); f.status = 'retest';
+  f.fixVersion = clean(version); f.fixNotes = longText(notes,'修复说明',{required:true}); f.status = 'retest';
   event(f, `提交修复 ${f.fixVersion}：${f.fixNotes}`); return clone(f);
 }
 export function recordRetest(id, result) {
@@ -209,7 +210,7 @@ export function listFeedback() { return clone(feedbacks); }
 export function getFeedback(id) { const f = feedbacks.find(item => item.id === id); return f ? clone(f) : null; }
 export function createFeedback(data) {
   requirePermission('feedback'); ensure(clean(data.assetId), '请选择关联资产'); ensure(clean(data.actual), '请描述实际表现'); ensure(clean(data.expected), '请填写正确预期');
-  const f = { id: uid('feedback'), title: clean(data.title) || '生产问题反馈', assetId: data.assetId, assetName: clean(data.assetName) || data.assetId, assetKind: data.assetKind || 'model', productionVersion: clean(data.productionVersion) || '待确认', purpose: clean(data.purpose), input: clean(data.input), actual: clean(data.actual), expected: clean(data.expected), category: data.category || 'other', impact: clean(data.impact), contact: clean(data.contact) || '业务协作者', rule: clean(data.rule), attachments: clone(data.attachments || []), status: 'received', findingId: '', bankId: '', caseId: '', candidate: null, createdAt: now(), updatedAt: now(), history: [] };
+  const f = { id: uid('feedback'), title: shortText(data.title || '生产问题反馈','反馈标题'), assetId: data.assetId, assetName: clean(data.assetName) || data.assetId, assetKind: data.assetKind || 'model', productionVersion: clean(data.productionVersion) || '待确认', purpose: clean(data.purpose), input: clean(data.input), actual: clean(data.actual), expected: clean(data.expected), category: data.category || 'other', impact: clean(data.impact), contact: clean(data.contact) || '业务协作者', rule: clean(data.rule), attachments: clone(data.attachments || []), status: 'received', findingId: '', bankId: '', caseId: '', candidate: null, createdAt: now(), updatedAt: now(), history: [] };
   event(f, '收到生产问题反馈'); feedbacks.unshift(f); return clone(f);
 }
 export function prepareFeedbackCase(id, updates = {}) {

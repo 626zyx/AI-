@@ -5,5 +5,5 @@ select:not([multiple]):not([size]),select[size="1"]{appearance:none;background-i
 .dd>button::after,.dropdown-trigger::after,.tf-trigger::after,.dropdown-chevron{content:'';display:inline-block;flex:0 0 12px;width:12px;height:12px;margin:0 0 0 2px;border:0;transform:none;background:currentColor;mask:var(--dropdown-chevron) center/12px 12px no-repeat;vertical-align:middle;pointer-events:none}
 .dropdown-trigger::after,.tf-trigger::after{margin-left:auto}
 .dd.dd-more>button::after{content:none;display:none}
-.publication-overlay{z-index:240}.publication-overlay .modal-body p{line-height:1.8;overflow-wrap:anywhere}
+.publication-overlay,.method-capability-overlay{z-index:240}.publication-overlay .modal-body p,.method-capability-overlay .modal-body p{line-height:1.8;overflow-wrap:anywhere}
 .btn.research-placeholder:disabled{background:#fff4e5;border-color:#efb36f;color:#a9570c;opacity:1;cursor:not-allowed}

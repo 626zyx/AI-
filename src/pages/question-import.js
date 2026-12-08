@@ -1,3 +1,5 @@
+import { generatedName } from '../domain/input-rules.js';
+import { readStructuredFile, STRUCTURED_FILE_LIMIT } from '../domain/file-limits.js';
 import * as UI from '../core/ui.js';
 import * as Banks from '../domain/model-bank-authoring.js';
 import * as Tags from '../domain/resource-tags.js';
@@ -39,8 +41,8 @@ export const actions={
     if(!active())return;const file=input.files?.[0];clearPreview();const current=editor,token=++current.readToken;current.text='';
     if(!file)return;const ext=file.name.split('.').at(-1).toLowerCase();
     if(ext!=='json')return setError('请上传 JSON 文件');
-    if(file.size>10*1024*1024)return setError('文件不能超过 10 MB');
-    try{const content=await file.text();if(editor!==current||current.readToken!==token||!active()||document.getElementById('qi-file')!==input||input.files?.[0]!==file)return;current.format='json';current.text=content;actions.qiParse();}
+    if(file.size>STRUCTURED_FILE_LIMIT)return setError('文件不能超过 10 MB');
+    try{const content=await readStructuredFile(file, ['json']);if(editor!==current||current.readToken!==token||!active()||document.getElementById('qi-file')!==input||input.files?.[0]!==file)return;current.format='json';current.text=content;actions.qiParse();}
     catch{if(editor===current&&current.readToken===token&&active())setError('文件读取失败，请重试');}
   },
   qiParse(){if(!active())return;clearPreview();try{const text=currentText(),parsed=parseQuestionImport(text,{format:editor.format,...catalog()});if(!parsed.valid){setError(parsed.errors.map(row=>'第 '+row.line+' 行：'+row.message).join('\n'));return;}editor.parsed=parsed;editor.parsedText=text;preview(parsed);document.getElementById('qi-save').disabled=false;}catch(error){setError(error.message);}},
@@ -55,7 +57,7 @@ export const actions={
       const allocated=new Set(catalog().existingIds),items=latest.items.map(item=>{let id=item.id;while(!id||allocated.has(id))id=uniqueId();allocated.add(id);return{...copy(item),id};});
       // Save backwards so the first imported question remains first within the newest batch.
       for(const item of [...items].reverse()){
-        const bank=Banks.saveModelBankDraft({name:item.prompt.slice(0,60),business:'',items:[{id:item.id,prompt:item.prompt,scene:'',scenes:[],sourceRecord:item.sourceRecord}],questionLibraryEntry:true});saved.push(bank);
+        const bank=Banks.saveModelBankDraft({name:generatedName(item.prompt),business:'',items:[{id:item.id,prompt:item.prompt,scene:'',scenes:[],sourceRecord:item.sourceRecord}],questionLibraryEntry:true});saved.push(bank);
         const id=encodeURIComponent(bank.id)+':'+(bank.items[0].libraryKey??0);resourceIds.push(id);
         Tags.registerResourceSeeds('question',[{id,title:item.prompt,seeds:{business:[],risk:[]}}]);
         Tags.saveResourceTags('question',id,item.tagIds);

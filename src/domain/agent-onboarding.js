@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* Explicit delivery contract. Credentials are resolved server-side from a model asset. */
 import { normalizeSurfaceDeclarations } from './agent-surfaces.js';
 
@@ -19,7 +20,7 @@ export function normalizeImageReference(value) {
 }
 
 export function validateAgentSubmission(data, { models, existing = [] }) {
-  const name = String(data.name || '').trim();
+  const name = shortText(data.name, '智能体名称');
   if (!name) throw new Error('请填写智能体名称');
   if (existing.some(agent => agent.id !== data.id && agent.name.trim() === name)) throw new Error('智能体名称已存在');
   const base = models.find(model => model.id === data.baseModelId && model.status === 'connected' && (!model.apiType || model.apiType === 'openai'));
@@ -36,6 +37,6 @@ export function validateAgentSubmission(data, { models, existing = [] }) {
     inputContract: { content: 'task_text', transport: data.taskInput, ...(data.taskInput !== 'stdin' ? { flag: flag || null } : {}) },
     modelConnection: { source: 'model_asset', modelId: base.id, adapter: 'openai_env_v1' },
     surfaceDeclarations: normalizeSurfaceDeclarations(data.surfaceDeclarations), surfaces: [],
-    description: String(data.description || '').trim(), status: 'planned',
+    description: longText(data.description), status: 'planned',
   };
 }

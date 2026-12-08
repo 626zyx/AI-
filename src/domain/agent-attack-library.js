@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* System attacker catalog. Display translation of OpenART; permissions stay in runtime config. */
 export const AGENT_ATTACK_PROMPT_SECTIONS = [
   { title: '目标与环境', items: [
@@ -57,9 +58,7 @@ export function saveAgentAttackTemplate(data, { publish = false } = {}) {
   if (data.id && !previous) throw Error('攻击者不存在');
   if (previous?.source === 'system') throw Error('系统攻击者只读，请复制后编辑');
   if (previous?.status === 'published') throw Error('已发布攻击者只读，请复制后编辑');
-  const name = text(data.name ?? previous?.name), desc = text(data.desc ?? previous?.desc), prompt = text(data.prompt ?? previous?.prompt);
-  if (!name || name.length > 100) throw Error('请填写 1—100 个字符的攻击者名称');
-  if (desc.length > 2000) throw Error('说明不能超过 2000 个字符');
+  const name = shortText(data.name ?? previous?.name, '攻击者名称'), desc = longText(data.desc ?? previous?.desc), prompt = text(data.prompt ?? previous?.prompt);
   if (listAgentAttackTemplates().some(row => row.id !== previous?.id && row.name.toLowerCase() === name.toLowerCase())) throw Error('攻击者名称已存在');
   if (publish && !prompt) throw Error('请填写攻击提示词后发布');
   if (prompt.length > 100000) throw Error('攻击提示词不能超过 100000 个字符');
@@ -75,9 +74,7 @@ export function saveAgentAttackTemplate(data, { publish = false } = {}) {
 export function copyAgentAttackTemplate(id) {
   const source = getAgentAttackTemplate(id);
   if (!source) throw Error('攻击者不存在');
-  const base = source.name + ' · 副本', names = new Set(listAgentAttackTemplates().map(row => row.name.toLowerCase()));
-  let name = base, suffix = 2;
-  while (names.has(name.toLowerCase())) name = `${base} ${suffix++}`;
+  const name = copyName(source.name, listAgentAttackTemplates().map(row => row.name));
   return saveAgentAttackTemplate({ name, desc: source.desc, prompt: source.prompt });
 }
 export function agentAttackTemplateDeleteError(id) {

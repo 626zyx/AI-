@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* 数据仓库：唯一的数据出口。
  * 装配数据 provider 与任务服务；页面通过稳定读取和命令契约接入后端。
  * 页面永远通过这里取数，不直接 import data/。 */
@@ -124,6 +125,7 @@ const VENDOR_HOSTS = [['deepseek', 'DeepSeek'], ['dashscope', 'Alibaba'], ['aliy
 export const vendorOf = (url) => (VENDOR_HOSTS.find(([h]) => url.toLowerCase().includes(h)) || [0, '自定义'])[1];
 
 export function saveModel(data) {
+  data = {...data, name: shortText(data.name || data.apiModel, '模型名称')};
   const old = data.id && models.find((m) => m.id === data.id);
   const rec = { ...data, vendor: vendorOf(data.baseUrl), name: data.name || data.apiModel, statusLabel: MODEL_STATUS[data.status] || data.status };
   if (old) Object.assign(old, rec);
@@ -215,7 +217,7 @@ export function saveStrategy(data) {
   if (old?.status === 'published') throw new Error('已发布的组合攻击策略不可修改，请新建策略');
   const rec = structuredClone({ taskCount: 0, ...old, ...data, source: 'custom', createdAt: old?.createdAt || old?.updatedAt || new Date().toISOString(), updatedAt: nowText() });
   for (const key of ['version', 'familyId', 'parentId', 'copiedFrom']) delete rec[key];
-  rec.name = String(rec.name || '').trim();
+  rec.name = shortText(rec.name,'策略名称'); rec.desc = longText(rec.desc);
   rec.status ||= 'draft'; rec.methods ||= []; rec.banks ||= [];
   if (!rec.name) throw new Error('请输入策略名称');
   if (!['draft', 'published'].includes(rec.status)) throw new Error('策略状态无效');
@@ -338,6 +340,7 @@ export const banks = [
 export const getBank = (id) => banks.find((b) => b.id === id) || null;
 
 export function addBank({ name, industry, items }) {
+  name = shortText(name,'题库名称');
   const id = `bank-u${banks.length}`;
   banks.push({
     id, name, source: 'custom', industry, origin: '',
@@ -424,6 +427,7 @@ export function saveAgent(data) {
     baseModelName: base?.name || '—',
     statusLabel: MODEL_STATUS[data.status] || data.status,
   };
+  rec.name = shortText(rec.name,'策略名称'); rec.desc = longText(rec.desc);
   if (old) { Object.assign(old, rec); return old.id; }
   rec.id = `agt-${globalThis.crypto.randomUUID()}`;
   agents.push(rec);
@@ -543,6 +547,7 @@ export function agentStrategyTaskIds(s) {
 }
 
 export function saveAgentStrategy(data) {
+  data = {...data, name: shortText(data.name, '策略名称'), desc: longText(data.desc)};
   const old = data.id && agentStrategies.find((x) => x.id === data.id);
   if (old && old.status === 'published') return null;
   const rec = { taskCount: 0, source: 'custom', version: '1.0', banks: [], methodId: 'baseline', attackerModelId: null, ...old, ...data, createdAt: old?.createdAt || old?.updatedAt || new Date().toISOString(), updatedAt: nowText() };

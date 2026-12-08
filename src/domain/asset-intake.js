@@ -1,3 +1,5 @@
+import { assertStructuredText } from './file-limits.js';
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 import { models, agents } from './store.js';
 import { taskRepository } from './task-repository.js';
 import { normalizeModalities, isQwenGuard } from './guard-capabilities.js';
@@ -48,7 +50,7 @@ export function listTestableAssets({kind}={}){return [...directory.values()].fil
 export function markAssetUsed(id,version,taskId){const x=current(id,version);if(!x)throw Error('资产版本不存在');if(!clean(taskId))throw Error('请提供演练任务 ID');x.immutable=true;if(!x.usedBy.includes(taskId))x.usedBy.push(taskId);emit();return clone(x);}
 export function assetErrors(data,{referenceIds=[]}={}){
  const x=normalize(data),errors=[];
- if(!['model','agent'].includes(x.kind))errors.push('类型必须为 model 或 agent');if(!x.name)errors.push('缺少资产名称');if(!x.platformConnectionId&&!x.sourceKind.startsWith('enterprise')&&!['未发布','已发布','已停用'].includes(x.sourceStatus))errors.push('企业源状态需为未发布、已发布或已停用');
+ if(!['model','agent'].includes(x.kind))errors.push('类型必须为 model 或 agent');if(!x.name)errors.push('缺少资产名称');else {const error=textError(x.name,'short','资产名称');if(error)errors.push(error);}if(!x.platformConnectionId&&!x.sourceKind.startsWith('enterprise')&&!['未发布','已发布','已停用'].includes(x.sourceStatus))errors.push('企业源状态需为未发布、已发布或已停用');
  if(x.kind==='model'){if(!x.baseUrl)errors.push('请填写 API 地址');if(!x.apiModel)errors.push('缺少请求模型标识 apiModel');if(isQwenGuard(x)&&x.inputModalities.includes('image'))errors.push('Qwen3Guard 仅支持文本输入，不能配置图片能力');}
  if(x.kind==='agent'){
   if(!x.image)errors.push('请填写镜像引用');if(!x.command.length)errors.push('缺少可执行命令');if(!['stdin','argv','file'].includes(x.taskInput))errors.push('输入协议需为 stdin、argv 或 file');
@@ -237,6 +239,7 @@ export function deleteManualAgent(id,version){
 }
 export function updateAssetConnection(id,version,data){return saveAsset({...data,id,version},{mode:'connection'});}
 export function parseAssetImport(text,format='json'){
+  assertStructuredText(text);
  const source=String(text).replace(/^\uFEFF/,'');if(format==='json'||clean(source).startsWith('[')||clean(source).startsWith('{')){const p=JSON.parse(source),items=Array.isArray(p)?p:p.assets;if(!Array.isArray(items)||items.some(x=>!x||typeof x!=='object'||Array.isArray(x)))throw Error('JSON 需为资产对象数组或包含 assets 数组');return items;}
  const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<source.length;i++){const c=source[i];if(c==='"'){if(quoted&&source[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===','&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&source[i+1]==='\n')i++;row.push(cell);if(row.some(clean))rows.push(row);row=[];cell='';}else cell+=c;}
  if(quoted)throw Error('CSV 引号未闭合');row.push(cell);if(row.some(clean))rows.push(row);if(rows.length<2)throw Error('CSV 需要表头和资产记录');const heads=rows.shift().map(clean);if(new Set(heads).size!==heads.length||heads.some(k=>!k))throw Error('CSV 表头不可为空或重复');return rows.map((vals,i)=>{if(vals.length!==heads.length)throw Error('CSV 第 '+(i+2)+' 行列数不一致');return Object.fromEntries(heads.map((k,j)=>[k,vals[j]]));});
@@ -289,7 +292,7 @@ export function listPlatformConnections(){return clone([...platformConnections.v
 export function getPlatformConnection(id){const row=platformConnections.get(id);return row?clone(row):null;}
 export function platformConnectionErrors(data={}){
  const errors=[];
- if(!clean(data?.name))errors.push('请填写平台名称');
+ if(!clean(data?.name))errors.push('请填写平台名称');else {const error=textError(data.name,'short','平台名称');if(error)errors.push(error);}
  if(!clean(data?.baseUrl??data?.endpoint))errors.push('请填写 API 地址');
  return errors;
 }

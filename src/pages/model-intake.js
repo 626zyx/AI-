@@ -17,7 +17,7 @@ const latestModel = id => {
 const field = (key,label,body,{required=false,wide=false}={}) => `<label class="mi-field${wide?' mi-full':''}" for="mi-${key}"><span>${e(label)}${required?' <b class="mi-required">*</b>':''}</span>${body}</label>`;
 function input(key,value,placeholder='',extra='') {
   const required=['name','apiModel','baseUrl'].includes(key)||key==='apiKey'&&!editor?.credentialConfigured;
-  return `<input id="mi-${key}" value="${e(value??'')}" placeholder="${e(placeholder)}" oninput="App.miField('${key}',this.value)" ${required?'required aria-required="true"':''} ${editor?.saving?'disabled':''} ${extra}>`;
+  return `<input ${key==='name'?'data-text-rule="short"':''} id="mi-${key}" value="${e(value??'')}" placeholder="${e(placeholder)}" oninput="App.miField('${key}',this.value)" ${required?'required aria-required="true"':''} ${editor?.saving?'disabled':''} ${extra}>`;
 }
 function maySave() { return Boolean(editor&&!editor.saving&&['name','apiModel','baseUrl'].every(key=>clean(editor.form[key]))&&(clean(editor.form.apiKey)||editor.credentialConfigured)); }
 function collect() {

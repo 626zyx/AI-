@@ -41,7 +41,7 @@ export function openApplicationPicker({ value = null, onSelect } = {}) {
     const statuses = [...new Set([...APPLICATION_STATUSES,...all.map(row=>row.sourceStatus).filter(Boolean)])];
     layer.innerHTML = `<section class="application-picker" role="dialog" aria-modal="true" aria-labelledby="application-picker-title">
       <header class="ap-head"><div><h2 id="application-picker-title">选择靶标 Agent</h2><p>从应用目录选择资产，选择后在任务中验证运行配置。</p></div><button type="button" class="icon-btn" data-ap-action="close" aria-label="关闭应用选择">×</button></header>
-      <div class="ap-filters"><label class="ap-search"><span>搜索</span><input type="search" data-ap-query aria-label="搜索应用" placeholder="搜索名称、资产 ID、版本或地址" value="${e(query)}"></label>
+      <div class="ap-filters"><label class="ap-search"><span>搜索</span><input data-text-rule="search" type="search" data-ap-query aria-label="搜索应用" placeholder="搜索名称、资产 ID、版本或地址" value="${e(query)}"></label>
       <label><span>发布状态</span><select data-ap-status aria-label="应用发布状态"><option value="">全部状态</option>${statuses.map(value=>`<option value="${e(value)}"${status===value?' selected':''}>${e(value)}</option>`).join('')}</select></label>
       <label><span>地址类型</span><select data-ap-type aria-label="应用地址类型"><option value="">全部类型</option>${APPLICATION_ADDRESS_TYPES.map(type=>`<option value="${type.value}"${addressType===type.value?' selected':''}>${e(type.label)}</option>`).join('')}</select></label>
       <label><span>来源</span><select data-ap-source aria-label="应用来源"><option value="">全部来源</option>${sources.map(([id,name])=>`<option value="${e(id)}"${source===id?' selected':''}>${e(name)}</option>`).join('')}</select></label></div>
@@ -52,7 +52,7 @@ export function openApplicationPicker({ value = null, onSelect } = {}) {
     if (focusSearch) { const input=layer.querySelector('[data-ap-query]'); input.focus(); input.setSelectionRange?.(query.length,query.length); }
   }
   function choose(id) { const current=getApplicationAsset(id); if (!current) return; selected=snapshotOf(current); message=''; render(); }
-  layer.addEventListener('input',event=>{ if (event.target.matches('[data-ap-query]')) { query=event.target.value; page=1; render({focusSearch:true}); } });
+  layer.addEventListener('input',event=>{ if (event.target.matches('[data-ap-query]')) { query = event.target.value.trim(); page=1; render({focusSearch:true}); } });
   layer.addEventListener('change',event=>{
     if (event.target.matches('[data-ap-select]')) return choose(event.target.dataset.apSelect);
     if (event.target.matches('[data-ap-source]')) source=event.target.value;

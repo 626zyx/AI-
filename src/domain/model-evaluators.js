@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 import { OPENRT_EVALUATOR_PROMPT, OPENRT_SCORE_CRITERIA } from '../data/model-evaluator-template.js';
 import { taskRepository } from './task-repository.js';
 import { models } from './store.js';
@@ -117,7 +118,7 @@ export const publishedModelEvaluators = () => listModelEvaluators().filter(row =
 export function validateModelEvaluator(data, { publish = false, test = false } = {}) {
   ensureState();
   if (!String(data.name || '').trim()) throw Error('请输入评估器名称');
-  if (String(data.name).trim().length > 100) throw Error('评估器名称不能超过 100 个字符');
+  shortText(data.name, '评估器名称');
   if (evaluators.some(row => row.id !== data.id && row.name.toLowerCase() === String(data.name).trim().toLowerCase())) throw Error('评估器名称已存在');
   if (test || publish) validateCriteria(data);
   if (publish) {
@@ -150,8 +151,7 @@ export function copyModelEvaluator(id) {
   ensureState();
   const source = evaluators.find(row => row.id === id);
   if (!source) throw Error('评估器不存在');
-  const base = `${source.name} · 副本`; let name = base, suffix = 2;
-  while (evaluators.some(row => row.name === name)) name = `${base} ${suffix++}`;
+  const name = copyName(source.name, evaluators.map(row => row.name));
   return saveModelEvaluator({ name, ...trialFields(source), legacyPrompt: source.legacyPrompt || (source.legacyRubricMissing ? source.prompt : undefined) });
 }
 export function modelEvaluatorUsed(id) {

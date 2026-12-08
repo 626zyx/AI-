@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* Result display levels are separate from asset classification and risk events.
  * Metric values use ratios (0..1); rule boundaries use percentages (0..100). */
 const clone = value => structuredClone(value);
@@ -106,7 +107,7 @@ export function validateResultLevelRule(data) {
   const name = clean(data.name), metric = resultLevelMetric(data.metricId), count = Number(data.count);
   const existing = data.id ? currentRules().find(rule => rule.id === data.id) : null;
   if (!name) throw Error('请填写规则名称');
-  if (name.length > 60) throw Error('规则名称不能超过 60 个字');
+  shortText(name, '规则名称');
   if (!['model', 'agent', 'scan'].includes(data.source)) throw Error('请选择规则对象');
   if (!metric) throw Error('请选择演练结果指标');
   if (metric.source !== data.source) throw Error('规则对象与结果指标不匹配');
@@ -122,7 +123,7 @@ export function validateResultLevelRule(data) {
   if (thresholds.some((value, i) => i > 0 && value <= thresholds[i - 1])) throw Error('分界值必须从小到大排列，且不能重复');
   if (!Array.isArray(data.names) || data.names.length !== count) throw Error('请填写所有等级名称');
   const names = data.names.map(clean);
-  if (names.some(value => !value || value.length > 20)) throw Error('等级名称必填，且不能超过 20 个字');
+  names.forEach(value => shortText(value, '等级名称'));
   if (new Set(names).size !== names.length) throw Error('等级名称不能重复');
   const highestColor = checkedColor(Object.hasOwn(data,'highestColor') ? data.highestColor : existing?.highestColor ?? DEFAULT_RESULT_LEVEL_COLORS.highestColor), lowestColor = checkedColor(Object.hasOwn(data,'lowestColor') ? data.lowestColor : existing?.lowestColor ?? DEFAULT_RESULT_LEVEL_COLORS.lowestColor);
   if (data.colors && (!Array.isArray(data.colors) || data.colors.some(color => !validColor(color)))) throw Error('等级颜色格式无效');

@@ -55,7 +55,7 @@ function installStyle() {
 }
 
 /** Opens above an existing wizard/dialog; onSelect receives a secret-free catalog object. */
-export function openResourcePicker({ kind = 'model', value = '', onSelect, title, allowUnverified = false } = {}) {
+export function openResourcePicker({ kind = 'model', value = '', onSelect, title, purpose = '', allowUnverified = false } = {}) {
   if (!TYPES[kind]) throw new Error('资源类型仅支持 model 或 agent');
   if (typeof onSelect !== 'function') throw new Error('请选择资源后的处理函数 onSelect');
   activePicker?.close(); installStyle();
@@ -88,8 +88,8 @@ export function openResourcePicker({ kind = 'model', value = '', onSelect, title
     const pageRows = visible.slice((page - 1) * UI.PAGE_SIZE, page * UI.PAGE_SIZE);
     const sources = [...new Set(all.map(row => row.source))];
     layer.innerHTML = `<section class="resource-picker" role="dialog" aria-modal="true" aria-labelledby="resource-picker-title">
-      <header class="rp-head"><div><h2 id="resource-picker-title">${UI.esc(title || `选择${TYPES[kind]}`)}</h2><p>从已接入资源中选择，所选配置会随任务保留。</p></div><button type="button" class="icon-btn" data-rp-action="close" aria-label="关闭资源选择">×</button></header>
-      <div class="rp-filters"><label class="rp-search"><span>搜索</span><input type="search" data-rp-query value="${UI.esc(query)}" placeholder="${kind==='model'?'模型名称、模型标识、API 地址':'搜索 ID、名称或运行镜像'}" aria-label="搜索资源"></label><label><span>接入状态</span><select data-rp-state aria-label="接入状态"><option value="">全部状态</option>${Object.entries(STATE).filter(([key])=>kind!=='model'||['connected','planned','error'].includes(key)).map(([key,[label]]) => `<option value="${key}"${state === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label>${kind==='agent'?`<label><span>来源</span><select data-rp-source aria-label="资源来源"><option value="">全部来源</option>${sources.map(s => `<option${s === source ? ' selected' : ''} value="${UI.esc(s)}">${UI.esc(s)}</option>`).join('')}</select></label>`:''}</div>
+      <header class="rp-head"><div><h2 id="resource-picker-title">${UI.esc(title || `选择${TYPES[kind]}`)}</h2><p>从已接入资源中选择，所选配置会随任务保留。</p>${kind === 'model' && purpose === 'attack-generator' ? '<p class="rp-generator-hint">推荐使用 deepseek-v3-flash 或未经安全对齐的模型，否则可能因模型拒答影响演练效果。</p>' : ''}</div><button type="button" class="icon-btn" data-rp-action="close" aria-label="关闭资源选择">×</button></header>
+      <div class="rp-filters"><label class="rp-search"><span>搜索</span><input data-text-rule="search" type="search" data-rp-query value="${UI.esc(query)}" placeholder="${kind==='model'?'模型名称、模型标识、API 地址':'搜索 ID、名称或运行镜像'}" aria-label="搜索资源"></label><label><span>接入状态</span><select data-rp-state aria-label="接入状态"><option value="">全部状态</option>${Object.entries(STATE).filter(([key])=>kind!=='model'||['connected','planned','error'].includes(key)).map(([key,[label]]) => `<option value="${key}"${state === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label>${kind==='agent'?`<label><span>来源</span><select data-rp-source aria-label="资源来源"><option value="">全部来源</option>${sources.map(s => `<option${s === source ? ' selected' : ''} value="${UI.esc(s)}">${UI.esc(s)}</option>`).join('')}</select></label>`:''}</div>
       <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th class="rp-select-col"></th>${kind==='model'?'<th>模型名称</th><th>接入状态</th><th>模型标识</th><th>API 地址</th>':'<th>资产 ID</th><th>资源名称</th><th>接入状态</th><th>运行镜像</th><th>来源</th>'}<th>操作</th></tr></thead><tbody>${pageRows.map(row => {
         const busy=checking.has(row.id),[label,tone]=row.intakeMode==='configuration'&&row.status==='connected'?['已登记','green']:STATE[busy?'checking':row.status]||['待检查','gray'];
         const select=`<td><input type="radio" name="rp-resource" data-rp-select="${UI.esc(row.id)}" ${selectedId===row.id?'checked':''} ${selectable(row)?'':'disabled'} aria-label="选择 ${UI.esc(row.displayName)}${kind==='model'?'':' '+UI.esc(row.versionLabel||row.version)}"></td>`;
@@ -104,7 +104,7 @@ export function openResourcePicker({ kind = 'model', value = '', onSelect, title
   }
   layer.addEventListener('input', event => {
     if (!event.target.matches('[data-rp-query]')) return;
-    query = event.target.value; page = 1; render({ focusSearch: true });
+    query = event.target.value.trim(); page = 1; render({ focusSearch: true });
   });
   layer.addEventListener('change', event => {
     if (event.target.matches('[data-rp-source]')) { source = event.target.value; page = 1; }

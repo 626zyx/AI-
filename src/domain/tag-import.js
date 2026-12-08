@@ -1,8 +1,10 @@
+import { assertStructuredText } from './file-limits.js';
 export const TAG_CSV_TEMPLATE='\uFEFF维度,标签名称\r\n业务类型,金融服务\r\n风险场景,隐私泄露\r\n应用领域,客户支持\r\n';
 
 // Keep source line numbers, including blank lines and quoted multiline fields.
 // Cells are plain text; no spreadsheet code is loaded or evaluated.
 export function readTagCsv(text){
+  assertStructuredText(text);
   const source=String(text??'').replace(/^\uFEFF/,'');
   if(!source.trim())throw Error('请上传 CSV 文件');
   if(/^[\[{]/.test(source.trimStart()))throw Error('批量导入仅支持 CSV 文件');

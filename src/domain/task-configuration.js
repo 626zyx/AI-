@@ -3,6 +3,7 @@ import { modelEvaluatorConfiguration, modelEvaluatorMatches } from './model-eval
 import { modelPreflightPassed } from './model-preflight.js';
 import { parameterSchemaForMethod } from './method-parameter-schema.js';
 import { methodModelRoles, methodModelSelection } from './method-model-roles.js';
+import { canSelectAttackMethod } from './method-capabilities.js';
 const copy = value => JSON.parse(JSON.stringify(value));
 const isModelParameter = label => /模型/.test(label);
 const roundParameter = label => /最大.*轮数|迭代轮数|最大轮次/.test(label);
@@ -66,7 +67,7 @@ export function buildModelConfiguration(data, catalog, { draft = false } = {}) {
   if(!draft&&!attack?.methods?.length)throw Error('请至少选择一种攻击方法');
   const methods = (attack?.methods || []).map((m, index) => {
     const definition=catalog.methods?.find(method=>method.name.toLowerCase()===String(m.name).toLowerCase());
-    if(catalog.methods&&(!definition||definition.available===false||definition.family==='多模态'))throw Error('所选攻击方法不可用');
+    if(catalog.methods&&!canSelectAttackMethod(definition))throw Error('所选攻击方法不可用');
     const params=copy(Array.isArray(m.params)?m.params:Object.entries(m.params||{}));
     if(!draft&&attackMode==='custom'&&definition){
       const schema=parameterSchemaForMethod(definition);

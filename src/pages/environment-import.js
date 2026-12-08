@@ -31,7 +31,7 @@ function renderPreview({ keepFocus = false } = {}) {
   session.page = Math.min(session.page, totalPages);
   const start = (session.page - 1) * UI.PAGE_SIZE;
   document.getElementById('ae-import-preview').innerHTML = environments.length ? `<h3>待导入环境</h3><p class="ra-note">默认使用环境主文件夹名称；文件直接位于 ZIP 根目录时使用 ZIP 文件名（不含扩展名）。名称不可重复，可在下方修改。只有符合要求的环境会创建独立草稿，不符合项不会导入。</p>` + UI.table([
-    { title: '环境名称', width: '220px', render: row => `<input aria-label="环境名称 ${row.index + 1}" data-import-name="${row.index}" value="${e(Object.hasOwn(session.names, row.key) ? session.names[row.key] : row.title)}" maxlength="100" ${session.saving ? 'disabled' : ''} oninput="App.aeImportName(${row.index},this.value)"><div class="ae-import-root">根目录：${e(row.root || '/')}</div>` },
+    { title: '环境名称', width: '220px', render: row => `<input data-text-rule="short" aria-label="环境名称 ${row.index + 1}" data-import-name="${row.index}" value="${e(Object.hasOwn(session.names, row.key) ? session.names[row.key] : row.title)}" ${session.saving ? 'disabled' : ''} oninput="App.aeImportName(${row.index},this.value)"><div class="ae-import-root">根目录：${e(row.root || '/')}</div>` },
     { title: '文件数量', width: '80px', render: row => row.fileCount },
     { title: '检查结果', width: '100px', render: row => `<span class="${row.errors.length ? 'ae-import-error' : 'ae-import-pass'}">${row.errors.length ? '不符合要求' : '符合要求'}</span>` },
     { title: '问题说明', render: row => messages(row.errors, 'ae-import-error') + messages(row.warnings, 'ra-note') || '—' },

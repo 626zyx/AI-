@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 /* Groups organize published resources; they never change resource content or lifecycle. */
 export const RESOURCE_GROUP_STORAGE_KEY = 'ai-range-resource-groups-v1';
 const copy = value => structuredClone(value);
@@ -63,9 +64,7 @@ export function saveResourceGroup(input, resources) {
   const rows = read(), previous = input.id ? rows.find(row => row.id === input.id) : null;
   if (input.id && !previous) throw Error('分组不存在或为只读系统分组');
   if (previous && previous.kind !== input.kind) throw Error('分组类型不能修改');
-  const name = text(input.name), description = text(input.description);
-  if (!name || name.length > 100) throw Error('请填写 1—100 个字符的分组名称');
-  if (description.length > 500) throw Error('分组说明不能超过 500 个字符');
+  const name = shortText(input.name, '分组名称'), description = longText(input.description, '分组说明');
   if (!Array.isArray(input.memberIds)) throw Error('请选择分组成员');
   const memberIds = [...new Set(input.memberIds.map(text).filter(Boolean))];
   if (!memberIds.length) throw Error('请至少选择一个已发布成员');

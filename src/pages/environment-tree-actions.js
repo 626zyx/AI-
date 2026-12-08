@@ -1,10 +1,12 @@
+import { assertEnvironmentCapacity } from '../domain/environment-capacity.js';
+import { ENVIRONMENT_LIMITS } from '../domain/file-limits.js';
 import * as UI from '../core/ui.js';
 import * as router from '../core/router.js';
 import * as E from '../domain/agent-environments.js';
 import { createTreeEntry, renameTreeEntry, moveTreeEntry, deleteTreeEntry, environmentDirectories, assertEnvironmentTree } from '../domain/environment-tree.js';
 import { treeSelection, treeTargetDirectory } from '../core/environment-tree-view.js';
 import { expandEnvironmentPath } from '../core/environment-workspace.js';
-import { decodeFile } from '../domain/environment-files.js';
+import { decodeFile, fileBytes } from '../domain/environment-files.js';
 import { validateBundlePath } from '../domain/resource-authoring.js';
 
 const parentOf=path=>path.split('/').slice(0,-1).join('/');
@@ -69,10 +71,12 @@ export function environmentTreeActions({getEditor,refresh,markDirty,openFile,dow
     async aeUploadFiles(element){const ed=getEditor(),token=(ed?.uploadToken||0)+1;if(!canEdit()||!ed.uploadPanel)return;ed.uploadToken=token;
       const isCurrent=()=>getEditor()===ed&&ed.uploadToken===token&&ed.uploadPanel&&ed.status==='draft'&&!ed.sandboxBusy&&E.getAgentQuestion(ed.id)?.status==='draft'&&router.state().sub==='authoring'&&router.state().param===ed.id;
       try{const directory=document.getElementById('ae-upload-directory')?.value??ed.uploadPanel.directory,files=[...element.files],pending=Object.create(null);if(!files.length)return;
-        if(files.reduce((sum,file)=>sum+file.size,0)>20*1024*1024)throw Error('单次上传不得超过 20 MB');
+        if(files.reduce((sum,file)=>sum+file.size,0)>ENVIRONMENT_LIMITS.maxUploadBytes)throw Error('单次上传不得超过 20 MB');
         ed.uploadPanel.directory=directory;ed.uploadBusy=true;ed.uploadPanel.error='';refresh();
         for(const file of files){const path=`${directory?directory+'/':''}${file.webkitRelativePath||file.name}`;validateBundlePath(path);if(Object.hasOwn(pending,path))throw Error(`${path} 重复`);const bytes=new Uint8Array(await file.arrayBuffer());if(!isCurrent())return;pending[path]=decodeFile(bytes,path);}
         if(!isCurrent())return;
+        assertEnvironmentCapacity(pending);
+        if(Object.values(pending).reduce((sum,value)=>sum+fileBytes(value).byteLength,0)>ENVIRONMENT_LIMITS.maxUploadBytes)throw Error('单次上传不得超过 20 MB');
         assertEnvironmentTree({files:{...ed.files,...pending},directories:environmentDirectories(ed)});
         ed.pendingUploads=pending;ed.uploadBusy=false;
         if(Object.keys(pending).some(path=>Object.hasOwn(ed.files,path))){refresh();focusDialog();return;}

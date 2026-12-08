@@ -1,3 +1,4 @@
+import { readStructuredFile, STRUCTURED_FILE_LIMIT } from '../domain/file-limits.js';
 import * as UI from '../core/ui.js';
 import { renderSelectionFooter } from '../core/selection-summary.js';
 import * as router from '../core/router.js';
@@ -181,7 +182,7 @@ function detail(id,version){
 }
 function openImport(kind='application'){
  preview=[];importContent='';importKind=kind;
- UI.modal(kind==='model'?'批量导入模型':'批量导入资产','<div class="ai-import"><div class="ai-import-file-section"><div class="ai-import-heading"><label for="ai-import-file">上传 CSV 文件</label>'+UI.linkBtn('下载 CSV 模板',{onclick:'App.aiTemplate()'})+'</div><div class="ai-import-tools"><input id="ai-import-file" type="file" accept=".csv,text/csv" onchange="App.aiReadFile(this)"></div></div><p id="ai-import-error" class="ai-error" role="alert"></p><div id="ai-import-preview"></div></div>',UI.btn('取消',{onclick:'UI.closeModal()'})+'<button id="ai-import-confirm" class="btn w-md primary" disabled onclick="App.aiConfirmImport()">确认导入</button>',{wide:true,cls:'ai-modal ai-import-modal'});
+ UI.modal(kind==='model'?'批量导入模型':'批量导入资产','<div class="ai-import"><div class="ai-import-file-section"><div class="ai-import-heading"><label for="ai-import-file">上传 CSV 文件</label>'+UI.linkBtn('下载 CSV 模板',{onclick:'App.aiTemplate()'})+'</div><div class="ai-import-tools"><input id="ai-import-file" aria-describedby="ai-import-limits" type="file" accept=".csv,text/csv" onchange="App.aiReadFile(this)"></div></div><p id="ai-import-limits" class="text-support">仅支持 UTF-8 CSV；每次 1 个文件，单文件不超过 10 MB。</p><p id="ai-import-error" class="ai-error" role="alert"></p><div id="ai-import-preview"></div></div>',UI.btn('取消',{onclick:'UI.closeModal()'})+'<button id="ai-import-confirm" class="btn w-md primary" disabled onclick="App.aiConfirmImport()">确认导入</button>',{wide:true,cls:'ai-modal ai-import-modal'});
 }
 function renderImportPreview(){
  try{
@@ -276,8 +277,8 @@ export const actions={
   const error=document.getElementById('ai-import-error');
   preview=[];importContent='';document.getElementById('ai-import-confirm').disabled=true;document.getElementById('ai-import-preview').innerHTML='';
   if(!/\.csv$/i.test(file.name)){error.textContent='仅支持 CSV 文件';return;}
-  if(file.size>5*1024*1024){error.textContent='CSV 文件请控制在 5 MB 内';return;}
-  try{const content=await file.text();if(input!==document.getElementById('ai-import-file')||input.files?.[0]!==file||!document.getElementById('modal')?.classList.contains('open'))return;importContent=content;renderImportPreview();}catch(err){if(input===document.getElementById('ai-import-file')&&document.getElementById('modal')?.classList.contains('open'))error.textContent='无法读取 CSV 文件，请重新上传';}
+  if(file.size>STRUCTURED_FILE_LIMIT){error.textContent='CSV 文件请控制在 10 MB 内';return;}
+  try{const content=await readStructuredFile(file, ['csv']);if(input!==document.getElementById('ai-import-file')||input.files?.[0]!==file||!document.getElementById('modal')?.classList.contains('open'))return;importContent=content;renderImportPreview();}catch(err){if(input===document.getElementById('ai-import-file')&&document.getElementById('modal')?.classList.contains('open'))error.textContent=err.message||'无法读取 CSV 文件，请重新上传';}
  },
  aiConfirmImport(){
   if(!preview.some(x=>!x.errors.length))return;

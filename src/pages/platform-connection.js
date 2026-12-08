@@ -6,7 +6,7 @@ import * as Connection from '../domain/platform-connection.js';
 const e = UI.esc;
 const ROUTES = ['connection-create', 'connection-edit'];
 const field = (title, body) => `<label class="field"><span>${e(title)}</span>${body}</label>`;
-const input = (key, value, extra = '') => `<input id="pc-${key}" value="${e(value ?? '')}" oninput="App.pcField('${key}',this.value)" ${extra}>`;
+const input = (key, value, extra = '') => `<input ${key==='name'?'data-text-rule="short"':''} id="pc-${key}" value="${e(value ?? '')}" oninput="App.pcField('${key}',this.value)" ${extra}>`;
 let editor = null, pendingNavigation = null;
 
 function createEditor(existing, options = {}) {

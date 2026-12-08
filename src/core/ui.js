@@ -75,7 +75,7 @@ export function filters({ search = null, selects = [], extra = '', right = '' } 
   const parts = [];
   if (search) {
     parts.push(`<label class="filter search"><span>${esc(search.label)}</span>
-      <input type="text" id="${search.id}" value="${esc(search.value || '')}"
+      <input data-text-rule="search" type="text" id="${search.id}" value="${esc(search.value || '')}"
         placeholder="${esc(search.placeholder || '')}"
         oninput="${esc(search.oninput || '')}" /></label>`);
   }

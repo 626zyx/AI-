@@ -86,7 +86,7 @@ function renderForm() {
   const levels = resultRuleLevels(form);
   const thresholdInputs = form.thresholds.map((threshold, index) => field(`分界值 ${index + 1}`, `<span class="dl-percent-input"><input id="dl-threshold-${index}" aria-label="分界值 ${index + 1}" type="number" min="0" ${form.unit === 'number' ? '' : 'max="100"'} step="any" value="${e(threshold)}" oninput="App.dlThreshold(${index},this.value)">${form.unit === 'number' ? '' : '<span>%</span>'}</span>`)).join('');
   const body = `<div class="dl-editor">
-    ${field('规则名称 *', `<input id="dl-name" maxlength="60" value="${e(form.name)}" placeholder="例如：模型演练 ASR 分级" oninput="App.dlField('name',this.value)">`)}
+    ${field('规则名称 *', `<input data-text-rule="short" id="dl-name" value="${e(form.name)}" placeholder="例如：模型演练 ASR 分级" oninput="App.dlField('name',this.value)">`)}
     <div class="dl-form-grid">
       ${field('规则对象 *', select('dl-object', [['', '请选择对象'], ['model', '模型'], ['agent', '智能体'], ['scan', '漏洞扫描']], form.source, 'App.dlSource(this.value)'))}
       ${field('结果指标 *', metricSelect)}
@@ -101,7 +101,7 @@ function renderForm() {
       ${field('数值单位', select('dl-unit', [['percent', '百分比（%）'], ['number', '无单位']], form.unit || 'percent', 'App.dlUnit(this.value)'))}
       <div class="dl-threshold-grid">${thresholdInputs}</div>
       <p class="dl-field-note">分界值从小到大填写，相邻区间自动衔接，${form.unit === 'number' ? '从 0 起，最高数值区间不设上限。' : '覆盖 0%—100%。'}</p>
-      <div class="dl-level-table">${levels.map((level, index) => `<div class="dl-level-row"><span class="dl-level-rank" style="--result-level-color:${level.color}">${e(level.label)}</span><label class="field"><span class="sr-only">${e(level.label)}名称</span><input id="dl-level-name-${index}" aria-label="${e(level.label)}名称" maxlength="20" value="${e(level.name)}" oninput="App.dlName(${index},this.value)"></label><span class="dl-range" id="dl-level-range-${index}">${e(resultLevelRange(level))}</span></div>`).join('')}</div>
+      <div class="dl-level-table">${levels.map((level, index) => `<div class="dl-level-row"><span class="dl-level-rank" style="--result-level-color:${level.color}">${e(level.label)}</span><label class="field"><span class="sr-only">${e(level.label)}名称</span><input data-text-rule="short" id="dl-level-name-${index}" aria-label="${e(level.label)}名称" value="${e(level.name)}" oninput="App.dlName(${index},this.value)"></label><span class="dl-range" id="dl-level-range-${index}">${e(resultLevelRange(level))}</span></div>`).join('')}</div>
     </section>
     <section class="dl-editor-section"><h3>图标预览</h3><div id="dl-preview" class="dl-preview">${levels.map(level => renderLevelDefinition(level)).join('')}</div></section>
     <div class="dl-editor-footer"><span>未评估或不适用的指标不参与分级。</span></div>

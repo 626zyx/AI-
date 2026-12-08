@@ -1,3 +1,4 @@
+import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
 import { guardCatalog } from './guard-catalog.js';
 import { qwen3GuardModel, qwen3GuardStrategy } from '../data/qwen3guard-demo.js';
 import { guardModalities, guardRiskScope, validateGuardCapabilities } from './guard-capabilities.js';
@@ -116,7 +117,7 @@ export function runGuardTrial(data, models = []) {
 }
 export function saveGuardStrategy(data, models = [], { publish = false } = {}) {
   loadGuardStrategies();
-  const name = clean(data.name); if (!name) throw Error('请输入防护策略名称');
+  const name = shortText(data.name, '防护策略名称');
   const stages=guardStages(data),mapping=mappingOnly(data.mapping);validateMapping(mapping);
   if (guardCatalog.some(row=>row.id!==data.id && row.name.toLowerCase()===name.toLowerCase())) throw Error('防护策略名称已存在');
   const old = guardCatalog.find(row=>row.id===data.id); if (old?.builtin || old?.status==='published') throw Error('已发布策略只读，请新建策略');
@@ -127,7 +128,7 @@ export function saveGuardStrategy(data, models = [], { publish = false } = {}) {
   if(model)validateGuardCapabilities(data,model);
   const row = { id: old?.id || `grd-custom-${globalThis.crypto.randomUUID()}`, name, model:model?.displayName || model?.name || '', modelId: data.modelId,
     builtin:false, source:'custom', status: publish?'published':'draft', stages, dims:[], provider:model?.vendor||'自建',
-    desc:clean(data.desc), auditModalities, riskScope:guardRiskScope({...data,stages},model), verdict:`放行：${mapping.allow}；拦截：${mapping.block}；其他输出记为审核异常`, languages:'需使用实际业务语言样例验证',
+    desc:longText(data.desc), auditModalities, riskScope:guardRiskScope({...data,stages},model), verdict:`放行：${mapping.allow}；拦截：${mapping.block}；其他输出记为审核异常`, languages:'需使用实际业务语言样例验证',
     integration:stages.map(stage=>stage==='输入'?'输入审核只传入原始请求':'输出审核只传入靶标回复').join('；')+'；将审核判定映射为 allow / block / error。',
     mapping, samples:activeSamples(data), trial:trial?copy(trial):null, updatedAt:new Date().toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'}),
     runtime:{mode:'demo',actualConnected:false,unknownAction:'error',inputBlockedAction:'skip_target',outputBlockedAction:'suppress_response',modelId:data.modelId,

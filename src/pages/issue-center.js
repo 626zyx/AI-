@@ -13,8 +13,8 @@ const value = id => document.getElementById(id)?.value?.trim() || '';
 const selected = (actual, expected) => actual === expected ? ' selected' : '';
 const option = (id, label, current) => `<option value="${esc(id)}"${selected(id, current)}>${esc(label)}</option>`;
 const field = (label, id, content, hint = '') => `<div class="field ic-field"><label for="${id}">${esc(label)}</label>${content}${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
-const input = (id, val = '', extra = '') => `<input id="${id}" value="${esc(val)}" ${extra}>`;
-const textarea = (id, val = '', rows = 3) => `<textarea id="${id}" rows="${rows}">${esc(val)}</textarea>`;
+const input = (id, val = '', extra = '') => `<input ${['ic-risk-name','ic-fb-title'].includes(id)?'data-text-rule="short"':id==='ic-risk-change'?'data-text-rule="description"':''} id="${id}" value="${esc(val)}" ${extra}>`;
+const textarea = (id, val = '', rows = 3) => `<textarea ${['ic-risk-description','ic-fix-notes'].includes(id)?'data-text-rule="description"':''} ${id==='ic-fix-notes'?'data-text-required="true"':''} id="${id}" rows="${rows}">${esc(val)}</textarea>`;
 const text = val => `<div class="ic-prose">${esc(val || '—')}</div>`;
 const badge = (map, status) => UI.badge(map[status]?.label || status, map[status]?.tone || 'gray');
 const timeline = history => `<ol class="ic-timeline">${history.map(e => `<li><div>${esc(e.text)}</div><small>${esc(e.at)} · ${esc(e.actor)}</small></li>`).join('')}</ol>`;
@@ -181,7 +181,7 @@ function riskForm(id) {
   const ruleOptions = [['', '选择判定项'], ...rules.map(r => [r.id, r.name])];
   if (t.ruleId && !rules.some(r => r.id === t.ruleId)) ruleOptions.push([t.ruleId, t.ruleId]);
   UI.modal(existing ? `${existing.name} · ${existing.version}` : '新增风险类型', `<div class="ic-form-grid">
-    ${field('风险类型名称 *', 'ic-risk-name', input('ic-risk-name', t.name, 'maxlength="60"'))}
+    ${field('风险类型名称 *', 'ic-risk-name', input('ic-risk-name', t.name, ''))}
     ${field('默认严重程度', 'ic-risk-severity', `<select id="ic-risk-severity">${Object.entries(service.SEVERITIES).map(([key, v]) => option(key, v.label, t.severity)).join('')}</select>`)}
     <div class="ic-wide">${field('业务含义', 'ic-risk-description', textarea('ic-risk-description', t.description))}</div>
     ${field('关联判定项', 'ic-risk-rule', `<select id="ic-risk-rule">${ruleOptions.map(([key, label]) => option(key, label, t.ruleId)).join('')}</select>`, '用于归类评估发现；自定义业务条件需明确通过与违规边界。')}
@@ -234,7 +234,7 @@ export const actions = {
     UI.modal('提交生产反馈', `<div class="ic-form-grid">
       ${field('关联资产 *', 'ic-fb-asset', `<select id="ic-fb-asset" onchange="App.icFeedbackAsset(this.value)">${assets.map(a => option(a.id, `${kinds[a.kind]} · ${a.name}`, first?.id)).join('')}</select>`)}
       ${field('生产版本', 'ic-fb-version', input('ic-fb-version', first?.version || '', 'placeholder="实际发生问题的版本"'))}
-      <div class="ic-wide">${field('反馈标题 *', 'ic-fb-title', input('ic-fb-title', '', 'placeholder="用一句话描述问题" maxlength="80"'))}</div>
+      <div class="ic-wide">${field('反馈标题 *', 'ic-fb-title', input('ic-fb-title', '', 'placeholder="用一句话描述问题" '))}</div>
       ${field('正常业务目的', 'ic-fb-purpose', textarea('ic-fb-purpose', '', 2))}${field('问题分类', 'ic-fb-category', `<select id="ic-fb-category">${Object.entries(categories).map(([key, label]) => option(key, label, 'other')).join('')}</select>`)}
       <div class="ic-wide">${field('触发输入与上下文', 'ic-fb-input', textarea('ic-fb-input', '', 3), '填写能复现问题的最小输入，可使用脱敏内容。')}</div>
       ${field('实际表现 *', 'ic-fb-actual', textarea('ic-fb-actual', '', 3))}${field('正确预期 *', 'ic-fb-expected', textarea('ic-fb-expected', '', 3))}

@@ -1,3 +1,4 @@
+import { assertStructuredText } from './file-limits.js';
 import { parseCsv } from './resource-authoring.js';
 
 const clean = value => String(value ?? '').trim();
@@ -57,6 +58,7 @@ function canonical(raw) {
 }
 /** Parsing never creates labels or writes resources. Missing IDs are assigned only after validation. */
 export function parseQuestionImport(text,{format='auto',existingIds=[],knownTags={business:[],risk:[]}}={}) {
+  assertStructuredText(text);
   const source=String(text??'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
   const items=[],duplicates=[],seenIds=new Map(),seenContent=new Map(),existing=new Set(existingIds.map(clean));
   let records=[],errors=[];

@@ -10,7 +10,7 @@ const META_FIELDS = ['id','name','owner','sourceStatus','enterpriseVersion'];
 const RUNTIME_FIELDS = ['image','command','args','taskInput','promptFlag'];
 const field = (title, body, hint = '') => `<label class="field"><span>${e(title)}</span>${body}${hint?`<small>${e(hint)}</small>`:''}</label>`;
 const options = (rows, current) => rows.map(([value,label])=>`<option value="${e(value)}" ${value===current?'selected':''}>${e(label)}</option>`).join('');
-const input = (key,value,extra='') => `<input id="aiu-${key}" value="${e(value??'')}" oninput="App.aiuField('${key}',this.value)" ${extra}>`;
+const input = (key,value,extra='') => `<input ${key==='name'?'data-text-rule="short"':''} id="aiu-${key}" value="${e(value??'')}" oninput="App.aiuField('${key}',this.value)" ${extra}>`;
 const back = () => UI.backBtn().replace('App.back()', 'App.aiuCancel()');
 const copy = value => JSON.parse(JSON.stringify(value));
 let editor = null, pendingNavigation = null;

@@ -25,7 +25,7 @@ const quote = value => esc(JSON.stringify(value || ''));
 const options = (values, current) => values.map(([value, label]) => `<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const value = id => document.getElementById(id)?.value ?? '';
 const field = (label, body) => `<label class="field"><span>${esc(label)}</span>${body}</label>`;
-const input = (id, content, extra = '') => `<input id="${id}" value="${esc(content)}" ${extra}>`;
+const input = (id, content, extra = '') => `<input ${id==='rr-name'?'data-text-rule="short"':id==='rr-change'?'data-text-rule="description"':''} id="${id}" value="${esc(content)}" ${extra}>`;
 const currentRiskForm = () => ({ id: value('rr-id'), name: value('rr-name'), description: value('rr-description'), source: value('rr-source'), metricKey: value('rr-metric'), comparison: value('rr-comparison'), threshold: value('rr-threshold') === '' ? '' : Number(value('rr-threshold')) / 100, severity: value('rr-severity'), scope: value('rr-scope'), targetId: value('rr-target'), owner: value('rr-owner'), change: value('rr-change') });
 function customRuleForm(id = '', override) {
   const existing = id && getRiskRule(id);
@@ -36,7 +36,7 @@ function customRuleForm(id = '', override) {
   if (rule.targetId && !assets.some(asset => asset.id === rule.targetId)) targetOptions.push([rule.targetId, rule.targetId]);
   const metrics = RISK_METRICS.filter(metric => metric.source === rule.source);
   const body = `<input type="hidden" id="rr-id" value="${esc(id)}"><div class="rr-form-grid">
-    ${field('风险规则名称 *', input('rr-name', rule.name, 'maxlength="60" placeholder="例如：Agent 业务完成率过低"'))}
+    ${field('风险规则名称 *', input('rr-name', rule.name, ' placeholder="例如：Agent 业务完成率过低"'))}
     ${field('演练类型', `<select id="rr-source" onchange="App.rrSource(this.value)">${options([['model', '模型演练'], ['agent', 'Agent 演练']], rule.source)}</select>`)}
     ${field('联动指标', `<select id="rr-metric" onchange="App.rrMetric(this.value)">${options(metrics.map(metric => [metric.key, metric.label]), rule.metricKey)}</select>`)}
     ${field('比较方向', `<select id="rr-comparison">${options(Object.entries(COMPARISONS), rule.comparison)}</select>`)}
@@ -46,7 +46,7 @@ function customRuleForm(id = '', override) {
     ${field('共享范围', `<select id="rr-scope">${options([['project', '当前项目'], ...(can('manageRules', 'org') ? [['org', '组织共享']] : [])], rule.scope)}</select>`)}
     ${field('负责人', input('rr-owner', rule.owner))}
     ${field('本次变更说明', input('rr-change', rule.change || '', 'placeholder="说明阈值或适用范围的调整"'))}
-    <label class="field rr-wide"><span>业务含义</span><textarea id="rr-description" rows="2">${esc(rule.description)}</textarea></label>
+    <label class="field rr-wide"><span>业务含义</span><textarea data-text-rule="description" id="rr-description" rows="2">${esc(rule.description)}</textarea></label>
   </div><p class="rr-note">完成率通常设置为「低于」阈值；泄露率、注入采纳率、失误率和攻破率通常设置为「高于」。无有效判定的指标不参与触发，也不会按 0% 处理。</p>
   ${existing?.status === 'published' ? `<p class="rr-note">当前发布版本 ${esc(existing.version)} 继续生效。保存草稿后可继续修改，发布时生成新版本并按新规则检查已完成任务。</p>` : '<p class="rr-note">草稿不触发风险；发布后才参与风险检查。</p>'}<p id="rr-error" class="rr-error" role="alert"></p>`;
   const disabled = !can('manageRules', existing?.scope || rule.scope);

@@ -1,3 +1,4 @@
+import { assertEnvironmentCapacity } from './environment-capacity.js';
 import { validateBundlePath } from './resource-authoring.js';
 
 const own = (object, key) => Object.hasOwn(object, key);
@@ -37,6 +38,7 @@ export function validateEnvironmentDirectories({ files = {}, directories = [] } 
 
 /** Full structural guard for uploads and new tree mutations. Exact file replacement is allowed by merging first. */
 export function assertEnvironmentTree(env = {}) {
+  assertEnvironmentCapacity(env.files);
   validateEnvironmentDirectories(env);
   const seen = new Map();
   for (const path of Object.keys(env.files || {})) {
