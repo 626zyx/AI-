@@ -202,8 +202,18 @@ function classificationPosture(records, dimension, limit) {
     kinds: ['model', 'agent'].filter(kind => group.records.some(record => record.kind === kind)),
     taskIds: [...new Set(group.records.map(record => record.task.id))],
     ...judgedSummary(group.records),
-  })).sort((a, b) => (b.asr ?? -1) - (a.asr ?? -1) || b.judged - a.judged || a.name.localeCompare(b.name, 'zh-CN'));
-  return { all: series, displayed: series.filter(row => row.judged > 0).slice(0, limit), unclassified: judgedSummary(unclassified) };
+  })).sort((a, b) => (b.asr ?? -1) - (a.asr ?? -1) || b.judged - a.judged || a.name.localeCompare(b.name, 'zh-CN') || a.id.localeCompare(b.id));
+  const displayed = series.filter(row => row.judged > 0).slice(0, limit);
+  const selectedIds = new Set(displayed.map(row => row.id));
+  const remaining = series.filter(row => !selectedIds.has(row.id));
+  const otherIds = new Set(remaining.map(row => row.id));
+  // A multi-tag execution contributes once to this remainder, even when it
+  // belongs to two remaining labels or also belongs to one of the top four.
+  const otherRecords = records.filter(record => coverageLabels(record, dimension).some(label => otherIds.has(label.id)));
+  const other = otherRecords.some(record => record.metric.denominator > 0) ? { id: `${dimension}:other`, name: dimension === 'business' ? '其他业务类型' : '其他风险场景', aggregate: true,
+    categories: remaining.map(({ id, name }) => ({ id, name })), kinds: [...new Set(otherRecords.map(record => record.kind))],
+    taskIds: [...new Set(otherRecords.map(record => record.task.id))], ...judgedSummary(otherRecords) } : null;
+  return { all: series, displayed, other, unclassified: judgedSummary(unclassified) };
 }
 
 function focusHighlights(businesses, risks, methods) {
@@ -238,13 +248,14 @@ export function welcomeUnifiedPosture(dashboard, { mode = 'resources', tag = nul
   const selected = tag ? records.filter(record => record.kind === tag.kind && record.riskTags.some(row => row.id === tag.id)) : records;
   const businessCoverage = classificationCoverage(records, 'business'), riskCoverage = classificationCoverage(records, 'risk');
   const axes = radarAxes(records);
-  const businesses = classificationPosture(records, 'business', 4), risks = classificationPosture(records, 'risk', 6);
+  const businesses = classificationPosture(records, 'business', 4), risks = classificationPosture(records, 'risk', 4);
   const platform = welcomePlatformSummary({ tasks });
   const totalExecuted = tasks.reduce((sum, task) => sum + taskOperationalMetrics({ ...task, objectType: task.kind }, { recordedOnly: true }).execution.executed, 0);
   return {
     radarAxes: axes,
     businessSeries: businesses.displayed, allBusinessSeries: businesses.all, unclassifiedBusiness: businesses.unclassified,
     riskSeries: risks.displayed, allRiskSeries: risks.all,
+    otherBusiness: businesses.other, otherRisk: risks.other,
     highlights: focusHighlights(businesses.all, risks.all, methods),
     rows: tag ? aggregate(selected, mode === 'methods' ? methodOf : resourceOf) : mode === 'methods' ? methods : resources,
     counts: { resources: resources.length, methods: methods.length,

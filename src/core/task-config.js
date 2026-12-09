@@ -12,12 +12,12 @@ const guardText = config => config.guardId ? `${config.guardName || '已启用'}
 const agentMode = config => (config.exerciseMode || (config.technique === 'baseline' ? 'baseline' : 'attack')) === 'baseline' ? '基础安全演练' : '加入攻击';
 const agentBaseModel = config => config.targetModelName || config.targetModelSnapshot?.name || config.targetModelApi
   || config.targetSnapshot?.baseModelSnapshot?.name || config.targetSnapshot?.model || config.targetModelId;
-const evaluationConfiguration = (config, type) => `<section class="tc-config-group" data-config-evaluation><h4>评估配置</h4>${fields(type === 'agent' ? [
+const evaluationConfiguration = (config, type) => `<section class="tc-config-group" data-config-evaluation><h4>评估与报告</h4>${fields([...(type === 'agent' ? [
   ['裁判模型', agentJudgeDisplayName(config)],
 ] : [
   ['评估器', config.evaluatorName || config.evaluatorSnapshot?.name || '模型安全语义评估'],
   ['基模', config.judgeName || config.judgeSnapshot?.name || '尚未选择'],
-])}</section>`;
+]), ['报告生成模型', config.reportModelName || config.reportModelSnapshot?.name || (Object.hasOwn(config, 'reportModelId') ? '尚未选择' : '未记录')]])}</section>`;
 
 export function configSummary(task, type = task.objectType || 'model') {
   const config = configuration(task);

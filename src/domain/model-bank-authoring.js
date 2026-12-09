@@ -133,6 +133,8 @@ export function copyModelBank(id){
  throw Error('题库不支持复制，请新建题库或更新自建题库版本');
 }
 export const getModelBankUsage=id=>Authoring.authoredModelBankUsage(id);
+export const modelBankDeleteError=id=>Authoring.authoredModelResourceDeleteError(id);
+export const modelQuestionDeleteError=requests=>Authoring.authoredModelQuestionDeleteError(requests);
 export const getModelQuestionDeletionImpact=requests=>Authoring.authoredModelQuestionDeletionImpact(requests);
 export const deleteModelQuestions=requests=>Authoring.deleteAuthoredModelQuestions(requests);
 export function deleteModelBank(id){return Authoring.deleteAuthoredModelResource(id);}

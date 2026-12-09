@@ -3,6 +3,7 @@ import { taskOperationalMetrics } from './task-technical-metrics.js';
 import { classificationTags } from './task-classification.js';
 import { RISK_LABEL } from './constants.js';
 import { advbench, scenes } from '../data/catalog.js';
+import { dashboardPeriod } from './dashboard-period.js';
 
 /* Legacy catalog helpers are retained for entry-point consumers. */
 export const INITIAL_METRICS = [
@@ -24,7 +25,6 @@ export function initialResources({ banks = [], sceneBanks = [] } = {}) {
 export { exerciseDemoSequences as welcomeSequences } from './exercise-demo.js';
 
 export const WELCOME_METRIC_NOTE = '按已完成任务等权平均；最高攻破率按有效单元汇总。';
-const DAY = 24 * 60 * 60 * 1000;
 
 // Archive dates without an offset are the platform's Asia/Shanghai time.
 // Explicit offsets and epoch timestamps retain their own time-zone meaning.
@@ -229,11 +229,8 @@ export function welcomeAssetDirectory(tasks = [], assets = []) {
 
 /** A single current time anchors all homepage filters. Completed tasks share
  * the task-detail telemetry values and retain simulated-value provenance. */
-export function welcomeDashboard({ modelTasks = [], agentTasks = [], modelReports = [], agentReports = [], days = 7, now = new Date() } = {}) {
-  const rangeDays = [7, 30, 0].includes(Number(days)) ? Number(days) : 7;
-  const to = Number(new Date(now));
-  if (!Number.isFinite(to)) throw new TypeError('首页统计时间无效');
-  const from = rangeDays === 0 ? null : to - rangeDays * DAY;
+export function welcomeDashboard({ modelTasks = [], agentTasks = [], modelReports = [], agentReports = [], days = 7, startDate = '', endDate = '', now = new Date(), createdAt } = {}) {
+  const { days: rangeDays, from, to } = dashboardPeriod({ days, startDate, endDate, now, createdAt });
   const tasks = [
     ...modelTasks.map(task => ({ ...task, kind: 'model', objectType: 'model' })),
     ...agentTasks.map(task => ({ ...task, kind: 'agent', objectType: 'agent' })),

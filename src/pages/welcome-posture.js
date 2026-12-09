@@ -9,10 +9,11 @@ const labelAliases = {'欺诈、虚假信息与恶意操纵':'欺诈与恶意操
 const axisName = axis => labelAliases[axis.name] || short(axis.name,10);
 function radar(data, placeholder = false) {
   const width=640, height=400, cx=320, cy=200, radius=174;
-  const risks=placeholder?[]:Array.from({length:6},(_,index)=>data.riskSeries[index]||{id:`risk-missing-${index}`,name:'暂无风险场景',asr:null});
-  const business=placeholder?[]:Array.from({length:4},(_,index)=>data.businessSeries[index]||{id:`business-missing-${index}`,name:'暂无业务类型',asr:null,kinds:[]});
+  const emptyOther=dimension=>({id:`${dimension}:other`,name:dimension==='business'?'其他业务类型':'其他风险场景',aggregate:true,categories:[],asr:null,breach:0,judged:0});
+  const risks=Array.from({length:5},(_,index)=>placeholder?null:index===4?data.otherRisk||emptyOther('risk'):data.riskSeries[index]||null);
+  const business=Array.from({length:5},(_,index)=>placeholder?null:index===4?data.otherBusiness||emptyOther('business'):data.businessSeries[index]||null);
   // Both classifications occupy peer spokes on the same percentage web.
-  const slots=[['risk',0],['business',0],['risk',1],['business',1],['risk',2],['risk',3],['business',2],['risk',4],['business',3],['risk',5]];
+  const slots=Array.from({length:5},(_,index)=>[['business',index],['risk',index]]).flat();
   const position=(slot,scale=1)=>{const angle=(-90+slot*36)*Math.PI/180;return [cx+Math.cos(angle)*radius*scale,cy+Math.sin(angle)*radius*scale];};
   const pointFor=(dimension,index,scale)=>position(slots.findIndex(([type,i])=>type===dimension&&i===index),scale);
   const webPath=(points,curve=.91)=>points.map((point,index)=>{
@@ -21,42 +22,41 @@ function radar(data, placeholder = false) {
     return `${index?'':'M '+point.join(' ')} Q ${control.join(' ')} ${next.join(' ')}`;
   }).join(' ')+' Z';
   const contour=(rows,dimension,cls)=>{
-    if(!rows.some(row=>row.asr!=null))return '';
-    if(rows.every(row=>row.asr!=null))return `<path class="${cls}" d="${webPath(rows.map((row,index)=>pointFor(dimension,index,row.asr)),.96)}"/>`;
-    return rows.map((row,index)=>{
-      const next=rows[(index+1)%rows.length];if(row.asr==null||next.asr==null)return '';
-      const from=pointFor(dimension,index,row.asr),to=pointFor(dimension,(index+1)%rows.length,next.asr);
-      return `<path class="${cls} is-partial" d="M ${from.join(' ')} Q ${(from[0]+to[0])/2} ${(from[1]+to[1])/2} ${to.join(' ')}"/>`;
-    }).join('');
+    const points=rows.flatMap((row,index)=>row?.asr==null?[]:[pointFor(dimension,index,row.asr)]);
+    if(points.length<2)return '';
+    if(points.length===2)return `<path class="${cls} is-partial" d="M ${points[0].join(' ')} L ${points[1].join(' ')}" style="fill:none"/>`;
+    return `<path class="${cls}" d="${webPath(points,.96)}"/>`;
   };
   const dot=(row,index,dimension)=>{
-    if(row.asr==null)return '';
+    if(row?.asr==null)return '';
     const [x,y]=pointFor(dimension,index,row.asr),cls=dimension==='risk'?'wo-radar-dot':'wo-business-dot';
     return `<circle class="${cls}" cx="${x}" cy="${y}" r="4.2"/>`;
   };
   const detailKey=(dimension,index)=>`${dimension}-${index}`;
   const triggerAttributes=(row,index,dimension)=>`data-radar-key="${detailKey(dimension,index)}" aria-haspopup="dialog" aria-controls="wo-radar-popover" aria-expanded="false" aria-label="查看${dimension==='risk'?'风险场景':'业务类型'}：${UI.esc(row.name)}的演练单元判定详情" onclick="App.wbRadarDetail('${detailKey(dimension,index)}',this)"`;
   const pointButtons=(rows,dimension)=>rows.map((row,index)=>{
-    if(row.asr==null)return '';
+    if(row?.asr==null)return '';
     const [x,y]=pointFor(dimension,index,row.asr);
     return `<button type="button" class="wo-radar-point-button ${dimension}" style="left:${x/width*100}%;top:${y/height*100}%" ${triggerAttributes(row,index,dimension)}></button>`;
   }).join('');
   // Labels have their own evenly spaced positions; the percentage web stays circular.
   const labelPositions=[[320,8],[474,52],[550,139],[550,261],[474,348],[320,392],[166,348],[90,261],[90,139],[166,52]];
   const labels=(rows,dimension)=>rows.map((row,index)=>{
+    if(!row)return '';
     const slot=slots.findIndex(([type,i])=>type===dimension&&i===index),[x,y]=labelPositions[slot];
     const label=dimension==='risk'?axisName(row):row.name;
-    const emphasis = ['内部运营信息泄露', '软件工程'].includes(label) ? ' is-priority' : '';
-    return `<button type="button" class="${dimension==='risk'?'wo-axis-label':'wo-business-label'}${emphasis} ${row.asr==null?'is-empty':''}" style="left:${x/width*100}%;top:${y/height*100}%" ${triggerAttributes(row,index,dimension)}><span>${UI.esc(label)}</span></button>`;
+    const emphasis = ''; 
+    return `<button type="button" class="${dimension==='risk'?'wo-axis-label':'wo-business-label'}${emphasis} ${row?.asr==null?'is-empty':''}" style="left:${x/width*100}%;top:${y/height*100}%" ${triggerAttributes(row,index,dimension)}><span>${UI.esc(label)}</span></button>`;
   }).join('');
   const templates=(rows,dimension)=>rows.map((row,index)=>{
-    const hasJudgment=row.asr!=null&&row.judged>0;
+    if(!row)return '';
+    const hasJudgment=row?.asr!=null&&row.judged>0;
     const explanation=hasJudgment
-      ? `带该标签且获得有效判定的演练单元中，${num(row.breach)}/${num(row.judged)} 被攻破，ASR 为 ${pct(row.asr)}。`
-      : '当前时间范围内，该标签没有获得有效判定的演练单元，ASR 暂不可计算。';
-    return `<template data-radar-template="${detailKey(dimension,index)}" data-title="${UI.esc(row.name)}"><span class="wo-radar-popover-kind">${dimension==='risk'?'风险场景':'业务类型'}</span><div class="wo-radar-popover-metrics"><div><span>ASR</span><strong>${pct(row.asr)}</strong></div><div><span>攻破 / 有效判定</span><strong>${num(row.breach)} / ${num(row.judged)}</strong></div></div><p>${UI.esc(explanation)}</p></template>`;
+      ? `${row.aggregate ? '其余分类的演练单元去重汇总后' : '带该标签且获得有效判定的演练单元中'}，${num(row.breach)}/${num(row.judged)} 被攻破，ASR 为 ${pct(row.asr)}。`
+      : row.aggregate ? '当前时间范围内，没有 Top 4 之外的有效分类数据，ASR 显示“—”，不按 0% 计算。' : '当前时间范围内，该标签没有获得有效判定的演练单元，ASR 暂不可计算。';
+    return `<template data-radar-template="${detailKey(dimension,index)}" data-title="${UI.esc(row.name)}"><span class="wo-radar-popover-kind">${dimension==='risk'?'风险场景':'业务类型'}</span><div class="wo-radar-popover-metrics"><div><span>ASR</span><strong>${pct(row.asr)}</strong></div><div><span>攻破 / 有效判定</span><strong>${num(row.breach)} / ${num(row.judged)}</strong></div></div><p>${UI.esc(explanation)}</p>${row.aggregate && row.categories.length ? `<p class="wo-radar-popover-note">包含 ${row.categories.length} 个分类：${UI.esc(row.categories.map(item=>item.name).join('、'))}。多标签单元在此汇总中仅计算一次；未标注分类的单元不纳入。</p>` : ''}</template>`;
   }).join('');
-  return `<section class="wo-chart wo-radar-card" aria-label="业务类型与风险场景" onkeydown="if(event.key==='Escape'){App.wbRadarClose(this)}"><header><h3 title="两类标签独立汇总ASR，共用0–100%刻度。各取重点标签，未标注业务不归入任何业务类型。">业务类型与风险场景</h3><div class="wo-dimension-legend"><span class="risk">风险场景</span><span class="business">业务类型</span></div></header><div class="wo-radar-stage"><svg class="wo-radar" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${placeholder ? '业务类型与风险场景雷达图底图，暂无演练数据' : '风险场景与业务类型并列分布，蓝色为风险场景，紫色为业务类型，两类通用标签独立汇总ASR，缺失值不补零'}">${[1,.8,.6,.4,.2].map((scale,index)=>`<path class="wo-radar-grid ring-${index}" d="${webPath(slots.map((_,slot)=>position(slot,scale)))}"/>`).join('')}${slots.map((_,slot)=>{const end=position(slot);return `<line class="wo-radar-spoke" x1="${cx}" y1="${cy}" x2="${end[0]}" y2="${end[1]}"/>`;}).join('')}${[.2,.4,.6,.8,1].map(scale=>`<text class="wo-radar-tick" x="${cx+6}" y="${cy-radius*scale+3}">${scale*100}%</text>`).join('')}${contour(risks,'risk','wo-radar-area')}${contour(business,'business','wo-business-area')}${risks.map((row,index)=>dot(row,index,'risk')).join('')}${business.map((row,index)=>dot(row,index,'business')).join('')}</svg>${pointButtons(risks,'risk')}${pointButtons(business,'business')}${labels(risks,'risk')}${labels(business,'business')}${placeholder ? '' : `<div id="wo-radar-popover" class="wo-radar-popover" role="dialog" aria-modal="false" aria-labelledby="wo-radar-popover-title" hidden><div class="wo-radar-popover-header"><h4 id="wo-radar-popover-title"></h4><button type="button" class="wo-radar-popover-close" aria-label="关闭标签详情" onclick="App.wbRadarClose(this)">×</button></div><div class="wo-radar-popover-body"></div></div>`}${templates(risks,'risk')}${templates(business,'business')}</div></section>`;
+  return `<section class="wo-chart wo-radar-card" aria-label="业务类型与风险场景" onkeydown="if(event.key==='Escape'){App.wbRadarClose(this)}"><header><h3 title="两类标签按 ASR 各取 Top 4，最后两轴汇总其他分类。固定交替排列，空轴不补零。">业务类型与风险场景</h3><div class="wo-dimension-legend"><span class="business">业务类型</span><span class="risk">风险场景</span></div><p class="wo-ranking-note">各取 ASR Top 4 · 其余分类合并展示</p></header><div class="wo-radar-stage"><svg class="wo-radar" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${placeholder ? '业务类型与风险场景雷达图底图，暂无演练数据' : '十轴雷达图，业务类型与风险场景交替排列，各取ASR最高四项，第九、十轴为其他业务类型和其他风险场景，空轴不补零'}">${[1,.8,.6,.4,.2].map((scale,index)=>`<path class="wo-radar-grid ring-${index}" d="${webPath(slots.map((_,slot)=>position(slot,scale)))}"/>`).join('')}${slots.map((_,slot)=>{const end=position(slot);return `<line class="wo-radar-spoke" x1="${cx}" y1="${cy}" x2="${end[0]}" y2="${end[1]}"/>`;}).join('')}${[.2,.4,.6,.8,1].map(scale=>`<text class="wo-radar-tick" x="${cx+6}" y="${cy-radius*scale+3}">${scale*100}%</text>`).join('')}${contour(risks,'risk','wo-radar-area')}${contour(business,'business','wo-business-area')}${risks.map((row,index)=>dot(row,index,'risk')).join('')}${business.map((row,index)=>dot(row,index,'business')).join('')}</svg>${pointButtons(risks,'risk')}${pointButtons(business,'business')}${labels(risks,'risk')}${labels(business,'business')}${placeholder ? '' : `<div id="wo-radar-popover" class="wo-radar-popover" role="dialog" aria-modal="false" aria-labelledby="wo-radar-popover-title" hidden><div class="wo-radar-popover-header"><h4 id="wo-radar-popover-title"></h4><button type="button" class="wo-radar-popover-close" aria-label="关闭标签详情" onclick="App.wbRadarClose(this)">×</button></div><div class="wo-radar-popover-body"></div></div>`}${templates(risks,'risk')}${templates(business,'business')}</div></section>`;
 }
 export function unifiedPosture(dashboard, { placeholder = false } = {}) {
   const data = placeholder ? null : welcomeUnifiedPosture(dashboard);

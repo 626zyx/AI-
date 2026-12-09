@@ -1,5 +1,7 @@
 import { assertStructuredText, ENVIRONMENT_LIMITS } from './file-limits.js';
 import { shortText, longText, textError, generatedName } from './input-rules.js';
+import { resourceDeletionError } from './deletion-policy.js';
+import { assertModelQuestionPublishTags } from './question-tags.js';
 import { decodeFile, fileBytes } from './environment-files.js';
 /* 用户题库创作层：原系统资源只读；每次发布产生独立目录标识，旧策略始终可解析旧版本。刷新页面清空。 */
 import { releaseLabel } from './strategy-service.js';
@@ -36,8 +38,13 @@ export function authoredModelBankUsage(id){
 export function deleteAuthoredModelResource(id){
  const record=records.find(row=>row.kind==='model'&&(row.id===id||row.versions.some(version=>version.catalogId===id)));
  if(!record)throw Error('系统题库不可删除');
+ const error=authoredModelResourceDeleteError(id);if(error)throw Error(error);
  deleteAuthoredModelQuestions([{bankId:record.id}]);
  return {id:record.id,deleted:true};
+}
+export function authoredModelResourceDeleteError(id){
+ const record=records.find(row=>row.kind==='model'&&(row.id===id||row.versions.some(version=>version.catalogId===id)));
+ return record?resourceDeletionError(record,'题库'):'系统题库不可删除';
 }
 
 const questionKey = (item,index) => String(item.libraryKey ?? index);
@@ -84,8 +91,19 @@ export function authoredModelQuestionDeletionImpact(requests){
  return {questionCount:plan.resourceIds.size,taskCount:taskIds.length,groupCount:groupIds.length,strategyCount:strategyIds.length,taskIds,groupIds,strategyIds,runningTaskIds,
   signature:JSON.stringify([[...plan.resourceIds].sort(),taskIds.sort(),groupIds.sort(),strategyIds.sort(),runningTaskIds.sort()])};
 }
+function assertDraftQuestions(plan){
+ for(const {record,keys} of plan.selections.values()){
+  if(record.status!=='draft')throw Error('已发布题目不可删除');
+  const publishedKeys=new Set(record.versions.flatMap(version=>version.items.map(questionKey)));
+  if([...keys].some(key=>publishedKeys.has(key)))throw Error('已发布题目不可删除');
+ }
+}
+export function authoredModelQuestionDeleteError(requests){
+ try{assertDraftQuestions(modelQuestionDeletionPlan(requests));return '';}catch(error){return error.message;}
+}
 export function deleteAuthoredModelQuestions(requests){
  const plan=modelQuestionDeletionPlan(requests),impact=authoredModelQuestionDeletionImpact(requests);
+ assertDraftQuestions(plan);
  if(impact.runningTaskIds.length)throw Error('题目正在被进行中的任务使用，请在任务结束后删除');
  // Persist the fallible membership update before changing the in-memory catalogs.
  removeResourceGroupMembers('question',[...plan.resourceIds]);
@@ -163,7 +181,7 @@ export function newAuthoredVersion(id) { const r = own(id); if (r.status === 'dr
 export function publishAuthoredResource(id, note = '') {
   const r = own(id); if (r.status === 'published') return clone(r);
   note=longText(note,'发布说明');
-  if (r.kind === 'model') { if (!r.items.length) throw new Error('请至少保留一条有效题目'); r.items = parseModelImport(r.items); }
+  if (r.kind === 'model') { if (!r.items.length) throw new Error('请至少保留一条有效题目'); const items = parseModelImport(r.items); assertModelQuestionPublishTags({...r,items}); r.items = items; }
   else if (isMethodResource(r.kind)) { if (!r.template?.trim()) throw new Error('请填写攻击模板'); const variable = r.kind === 'model-method' ? '{{prompt}}' : '{{goal}}'; if (!r.template.includes(variable)) throw new Error(`攻击模板需保留 ${variable} 占位符`); }
   else { const result = validateBundle(r.files); if (!result.valid) throw new Error(result.errors[0]); }
   const { versions, ...value } = r; const snapshot = { ...clone(value), status: 'published', catalogId: `${r.id}-v${r.version.replace('.', '-')}`, note, publishedAt: stamp() };

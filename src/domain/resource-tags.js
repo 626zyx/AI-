@@ -204,8 +204,9 @@ export function getResourceTagNames(kind,id,seeds){
 export function getResourcesTags(kind,ids){
   checkKind(kind);if(!Array.isArray(ids))throw Error('资源清单格式不正确');const state=read(),tagsById=new Map(state.tags.map(tag=>[tag.id,tag]));
   return [...new Set(ids.map(resourceId))].map(id=>{
-    if(!state.resources[resourceKey(kind,id)])throw Error('部分资源已移除，请刷新后重新选择');
-    const selected=links(state,kind,id,tagsById),names=Object.fromEntries(dimensionIds(state).map(dimension=>[dimension,selected[dimension].map(tagId=>tagsById.get(tagId).name)]));return {id,...selected,names};
+    const record=state.resources[resourceKey(kind,id)];
+    if(!record)throw Error('部分资源已移除，请刷新后重新选择');
+    const selected=links(state,kind,id,tagsById),names=Object.fromEntries(dimensionIds(state).map(dimension=>[dimension,selected[dimension].map(tagId=>tagsById.get(tagId).name)]));return {id,...selected,names,tagsEditedAt:record.tagsEditedAt||''};
   });
 }
 export function saveResourcesTags(kind,ids,selection){

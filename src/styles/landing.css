@@ -27,6 +27,7 @@
 .lp-hero-copy { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px 0 38px; text-align:center; }
 .lp-root h1 { font-size:clamp(54px,6.4vw,90px); font-weight:700; letter-spacing:-3.5px; line-height:1.1; color:#0f172a; }
 .lp-title-accent { color:#1e3a8a; }
+.is-landing .btn.primary,.landing-login-modal .btn.primary { --primary:#1e3a8a; --primary-dark:#192f70; }
 .lp-slogan { margin-top:22px; color:var(--text); font-size:clamp(22px,2.3vw,34px); font-weight:var(--w-medium); line-height:1.5; letter-spacing:.4px; text-wrap:balance; }
 .lp-enter { margin-top:28px; min-width:194px; padding-inline:20px; gap:18px; }
 .lp-enter>span { font-size:17px; line-height:1; }

@@ -30,7 +30,7 @@ function publicationError(s) {
   return '';
 }
 function strategyActions(s) {
-  return `<div class="row-actions strategy-row-actions" data-strategy-status="${s.status}">${UI.linkBtn('发布',{onclick:`App.pubAgStrategy('${s.id}')`,disabled:Boolean(publicationError(s)),title:publicationError(s)})}${UI.linkBtn('详情',{onclick:`App.openAgStrategy('${s.id}')`})}${UI.linkBtn('编辑',{onclick:`App.editAgStrategy('${s.id}')`,disabled:s.status!=='draft'})}${UI.linkBtn('复制',{onclick:`App.copyAgStrategy('${s.id}')`})}${UI.linkBtn('删除',{danger:true,onclick:`App.delAgStrategy('${s.id}')`})}</div>`;
+  return `<div class="row-actions strategy-row-actions" data-strategy-status="${s.status}">${UI.linkBtn('发布',{onclick:`App.pubAgStrategy('${s.id}')`,disabled:Boolean(publicationError(s)),title:publicationError(s)})}${UI.linkBtn('详情',{onclick:`App.openAgStrategy('${s.id}')`})}${UI.linkBtn('编辑',{onclick:`App.editAgStrategy('${s.id}')`,disabled:s.status!=='draft'})}${UI.linkBtn('复制',{onclick:`App.copyAgStrategy('${s.id}')`})}${UI.linkBtn('删除',{danger:true,onclick:`App.delAgStrategy('${s.id}')`,disabled:Boolean(store.agentStrategyDeleteError(s.id)),title:store.agentStrategyDeleteError(s.id)})}</div>`;
 }
 
 /* ---------------------------------------------------------------- 列表 */
@@ -181,7 +181,7 @@ export const actions = {
     const body = detailContent(detailFields([['策略名称',s.name],['描述',s.desc]])
       + detailTableField('攻击方法',methodConfigurationTable(method?[{name:method.name,params:method.params,auxiliary:method.requiresRole?[{role:'攻击生成模型',name:store.modelName(s.attackerModelId)}]:[]}]:[]))
       + detailFields([['场景题库',store.agentStrategyBankLines(s).join('；')],['版本',s.source==='system'?'系统':releaseLabel(s.version)],['状态',store.AG_STRATEGY_STATUS[s.status]],['更新时间',UI.resourceUpdatedTime(s)],['题目数',store.agentStrategyTaskCount(s)]]));
-    const foot = `${s.source === 'system' ? '' : UI.btn('版本记录', { onclick: `App.agsVersions('${s.id}')` }) + UI.btn('创建新版本', { kind: 'primary', onclick: `App.agsNewVersion('${s.id}')` })}${UI.btn('复制', { onclick: `App.copyAgStrategy('${s.id}')` })}${s.source === 'system' ? UI.btn('删除', { kind: 'danger', onclick: `App.delAgStrategy('${s.id}')` }) : ''}${UI.btn('关闭', { onclick: 'UI.closeDrawer()' })}`;
+    const foot = `${s.source === 'system' ? '' : UI.btn('版本记录', { onclick: `App.agsVersions('${s.id}')` }) + UI.btn('创建新版本', { kind: 'primary', onclick: `App.agsNewVersion('${s.id}')` })}${UI.btn('复制', { onclick: `App.copyAgStrategy('${s.id}')` })}${s.source === 'system' ? UI.btn('删除', { kind: 'danger', disabled:Boolean(store.agentStrategyDeleteError(s.id)), onclick: `App.delAgStrategy('${s.id}')` }) : ''}${UI.btn('关闭', { onclick: 'UI.closeDrawer()' })}`;
     openConfigDetail('Agent 演练策略详情', body, foot);
   },
   newAgStrategy() { form = blankForm(); renderForm(); },
@@ -242,11 +242,12 @@ export const actions = {
   delAgStrategy(id) {
     const s = store.getAgentStrategy(id);
     if (!s) return;
-    UI.modal('删除演练策略', `<p>确定删除「${UI.esc(s.name)}」？${s.status === 'published' ? '删除后不可再用于新建或开始演练，草稿任务需重新选择策略；已开始任务及历史记录保留。' : '删除后不可恢复。'}</p>`,
+    const error=store.agentStrategyDeleteError(id);if(error)return UI.toast(error);
+    UI.modal('删除演练策略', `<p>确定删除「${UI.esc(s.name)}」？仅未发布草稿可删除，删除后不可恢复。</p>`,
       `${UI.btn('取消', { onclick: 'UI.closeModal()' })}${UI.btn('删除', { kind: 'danger', onclick: `App.delAgStrategyOk('${id}')` })}`);
   },
   delAgStrategyOk(id) {
-    store.deleteAgentStrategy(id);
+    try { store.deleteAgentStrategy(id); } catch(error) { return UI.toast(error.message); }
     UI.closeModal(); UI.closeDrawer();
     UI.toast('已删除');
     router.nav('strategy', 'ag-strategy');

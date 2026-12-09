@@ -90,7 +90,7 @@ export const actions = {
   aatDelete(id) {
     const error = agentAttackTemplateDeleteError(id); if (error) return UI.toast(error);
     const row = getAgentAttackTemplate(id);
-    UI.modal('删除攻击者', `<p>确定删除「${e(row.name)}」？</p><p>删除后不能用于新建演练，尚未开始的任务需重新选择攻击者。进行中的任务继续使用原配置快照，历史任务的配置和结果保留；复制相关任务时会提示配置内容已变更。</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: call('aatDeleteConfirm', id) }));
+    UI.modal('删除攻击者', `<p>确定删除「${e(row.name)}」？</p><p>仅可删除尚未发布的攻击者草稿，删除后不可恢复。</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: call('aatDeleteConfirm', id) }));
   },
   aatDeleteConfirm(id) {
     try { deleteAgentAttackTemplate(id); UI.closeModal(); UI.closeDrawer(); refresh(); UI.toast('攻击者已删除'); }

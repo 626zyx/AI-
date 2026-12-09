@@ -17,8 +17,8 @@ function methodModelBindings(method) {
 }
 
 export function modelPreflightFingerprint(config, catalog) {
-  const modelIds = [...new Set([config.targetId, config.judgeId, catalog.guards?.find(row=>row.id===config.guardId)?.modelId, ...(config.methods||[]).flatMap(method=>methodModelBindings(method).map(binding=>binding.id))].filter(Boolean))];
-  const keys = ['targetId','attackMode','strategyId','banks','modelQuestionSnapshots','methods','guardEnabled','guardId','guardStages','judgeId','evaluatorId','evaluatorSnapshot','concurrency','maxTokens'];
+  const modelIds = [...new Set([config.targetId, config.judgeId, config.reportModelId, catalog.guards?.find(row=>row.id===config.guardId)?.modelId, ...(config.methods||[]).flatMap(method=>methodModelBindings(method).map(binding=>binding.id))].filter(Boolean))];
+  const keys = ['targetId','attackMode','strategyId','banks','modelQuestionSnapshots','methods','guardEnabled','guardId','guardStages','judgeId','reportModelId','evaluatorId','evaluatorSnapshot','concurrency','maxTokens'];
   const guard = catalog.guards?.find(row=>row.id===config.guardId);
   const payload=JSON.stringify({validation:'single-unit-v1',configuration:Object.fromEntries(keys.map(key=>[key,config[key]??null])),models:modelIds.map(id=>modelIdentity(catalog.models.find(model=>model.id===id))),guard:guard?Object.fromEntries(['id','model','modelId','stages','auditModalities','riskScope','verdict','integration','mapping','adapter','status'].map(key=>[key,guard[key]??null])):null});
   let hash=2166136261;for(let i=0;i<payload.length;i++)hash=Math.imul(hash^payload.charCodeAt(i),16777619);
@@ -58,6 +58,7 @@ function stepProblem(step,config,catalog) {
   if(step.id==='configuration'){
     if(!config.modelQuestionSnapshots?.[0]?.id||!String(config.modelQuestionSnapshots[0].prompt||'').trim()||!config.methods?.length)return '缺少所选题目或攻击方法';
     if(config.guardEnabled&&(!config.guardStages?.length||config.guardStages.some(stage=>!['输入','输出'].includes(stage))))return '请选择有效的蓝队防护位置';
+    if (Object.hasOwn(config,'reportModelId')) { const problem=modelProblem(catalog.models.find(model=>model.id===config.reportModelId)); if(problem)return '报告生成模型：'+problem; }
   }
   if(step.id.startsWith('guard-')){const guard=catalog.guards?.find(row=>row.id===config.guardId);if(!guard||guard.status==='draft')return '防护策略未发布或不可用';if(guard.modelId||!guard.builtin){const model=catalog.models.find(row=>row.id===guard.modelId),problem=modelProblem(model);if(problem)return '审核模型：'+problem;try{validateGuardCapabilities(guard,model);}catch(error){return error.message;}}}
 

@@ -61,7 +61,7 @@ function testFooter(trial) {return UI.btn('返回编辑',{onclick:'App.gsBack()'
 function invalidate(){editing.trialToken='';const foot=document.querySelector('#modal .gs-test-modal .modal-foot');if(foot)foot.innerHTML=testFooter(null);document.querySelectorAll('#modal .gs-case h3 span').forEach(el=>el.remove());}
 function updateSamples(){const previous=editing.samples;editing.samples=editing.stages.length?createGuardSamples(editing.mapping,editing.stages,guardModalities(editing)).map(sample=>previous.find(row=>row.id===sample.id)||sample):[];}
 export const actions={
-  gsDelete(id){const error=guardStrategyDeleteError(id);if(error)return UI.toast(error);const row=loadGuardStrategies().find(row=>row.id===id);UI.modal('删除防护策略','<p>确认删除“'+UI.esc(row.name)+'”？</p><p>删除后不能用于新建演练。已有任务（含进行中任务）保留创建时的配置，演练记录与结果不受影响。复制相关任务时，会提示所需内容已有变更。</p>',UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('删除',{kind:'danger',onclick:`App.gsConfirmDelete('${id}')`}));},
+  gsDelete(id){const error=guardStrategyDeleteError(id);if(error)return UI.toast(error);const row=loadGuardStrategies().find(row=>row.id===id);UI.modal('删除防护策略','<p>确认删除“'+UI.esc(row.name)+'”？</p><p>仅可删除尚未发布的防护策略草稿，删除后不可恢复。</p>',UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('删除',{kind:'danger',onclick:`App.gsConfirmDelete('${id}')`}));},
   gsConfirmDelete(id){try{deleteGuardStrategy(id);UI.closeModal();refresh();UI.toast('防护策略已删除');}catch(error){UI.toast(error.message);}},
   gsFilter(key,value){if(!(key in view))return;view[key]=value;UI.resetPage('guards');refresh();},
   newGuardStrategy(){installStyle();const mapping=guardAdapterDefaults();editing={name:'',desc:'',riskScope:'',auditModalities:['text'],modelId:'',stages:['输入','输出'],mapping,samples:createGuardSamples(mapping),trialToken:''};drawEditor();},

@@ -47,6 +47,9 @@ export function createTaskRepository(storage = null, key = TASK_STORAGE_KEY) {
     isDeleted,
     deleted: () => clone(deletedTasks),
     softDelete(id, { objectType, deletedAt, record } = {}) {
+      const existing = records.find(t => t.id === id);
+      const error = taskDeletionError(existing || record); if (error) throw new Error(error);
+      if (record) { const replacementError = taskDeletionError(record); if (replacementError) throw new Error(replacementError); }
       const next = record ? records.filter(t => t.id !== id).concat(clone(normalizeRecord(record))) : records;
       persist(next, deletedTasks.filter(t => t.id !== id).concat({ id, objectType, deletedAt }));
       return id;
@@ -66,3 +69,4 @@ export function taskRepository() {
   }
   return repository;
 }
+import { taskDeletionError } from './deletion-policy.js';

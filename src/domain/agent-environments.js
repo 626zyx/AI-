@@ -1,4 +1,5 @@
 import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
+import { resourceDeletionError } from './deletion-policy.js';
 import { assertEnvironmentCapacity } from './environment-capacity.js';
 import { ENVIRONMENT_LIMITS } from './file-limits.js';
 /* Agent 环境库接口。已发布快照只读；生成与检查仅在本地演示。 */
@@ -200,7 +201,8 @@ export function agentQuestionDeleteError(id) {
   if (!question) return '环境不存在';
   if (question.status === 'generating') return generationBusyMessage;
   if (validating.has(question.id)) return '环境正在校验，请完成后再删除';
-  if (question.source !== 'custom') return '系统环境不可删除';
+  const lifecycleError = resourceDeletionError(question, '环境');
+  if (lifecycleError) return lifecycleError;
   return getAgentQuestionDeletionImpact([id]).runningTaskIds.length ? '环境正在被进行中的任务使用，请在任务结束后删除' : '';
 }
 export function deleteAgentQuestions(ids) {

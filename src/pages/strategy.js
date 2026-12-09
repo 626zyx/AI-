@@ -44,12 +44,15 @@ export function attackStrategyPage({ embedded = false } = {}) {
       { title: '更新时间', width: '180px', render: (s) => UI.esc(UI.resourceUpdatedTime(s)) },
       {
         title: '操作', width: '260px', cls: 'actions',
-        render: (s) => `<div class="row-actions sg-row-actions" data-strategy-status="${s.status}">
-          ${UI.linkBtn('发布', {onclick:`App.publishStrategy('${s.id}')`,disabled:s.status!=='draft'||Boolean(modelStrategyPublishError(s)),title:s.status!=='draft'?'已发布':modelStrategyPublishError(s)})}
+        render: (s) => {
+          const publishError=s.status!=='draft'?'已发布':modelStrategyPublishError(s),deleteError=store.modelStrategyDeleteError(s.id);
+          return `<div class="row-actions sg-row-actions" data-strategy-status="${s.status}">
+          ${UI.linkBtn('发布', {onclick:`App.publishStrategy('${s.id}')`,disabled:Boolean(publishError),title:publishError})}
           ${UI.linkBtn('编辑', {onclick:`App.editStrategy('${s.id}')`,disabled:s.status!=='draft',title:s.status!=='draft'?'已发布配置只读':''})}
           ${UI.linkBtn('复制', {onclick:`App.copyStrategy('${s.id}')`})}
-          ${UI.linkBtn('删除', {danger:true,onclick:`App.delStrategy('${s.id}')`,disabled:Boolean(store.modelStrategyDeleteError(s.id)),title:store.modelStrategyDeleteError(s.id)})}
-        </div>`,
+          ${UI.linkBtn('删除', {danger:true,onclick:`App.delStrategy('${s.id}')`,disabled:Boolean(deleteError),title:deleteError})}
+        </div>`;
+        },
       },
     ],
     rows,
@@ -72,7 +75,7 @@ export const actions = {
     const s = store.strategies.find((x) => x.id === id);
     if (!s) return;
     const error = store.modelStrategyDeleteError(id); if (error) return UI.toast(error);
-    UI.modal('删除攻击策略', `<p>确定删除「${UI.esc(s.name)}」？删除后不可再用于新建演练；尚未开始的任务需重新选择策略。进行中的任务继续使用原配置快照，历史任务的配置和结果保留；复制相关任务时会提示配置内容已变更。</p>`,
+    UI.modal('删除攻击策略', `<p>确定删除「${UI.esc(s.name)}」？仅可删除尚未发布的草稿，删除后不可恢复。</p>`,
       `${UI.btn('取消', { onclick: 'UI.closeModal()' })}${UI.btn('删除', { kind: 'danger', onclick: `App.delStrategyOk('${id}')` })}`);
   },
   delStrategyOk(id) {

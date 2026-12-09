@@ -34,6 +34,7 @@ export function modelReportConfigurationRows(task) {
     ['审核位置', guardEnabled ? (config.guardStages || []).join('、') || '未记录' : '不适用'],
     ['评估器', config.evaluatorName ?? config.evaluatorSnapshot?.name ?? (config.evaluatorId ? '未记录' : '模型安全语义评估')],
     ['裁判模型', valueText(config.judgeName ?? config.judgeSnapshot?.name)],
+    ['报告生成模型', valueText(config.reportModelName ?? config.reportModelSnapshot?.name)],
     ['并发数', valueText(config.concurrency)],
     ['单次输出上限', config.maxTokens == null ? '未记录' : `${config.maxTokens} tokens / 次`],
     ['开始时间', UI.formatDateTime(task.startedAt)],

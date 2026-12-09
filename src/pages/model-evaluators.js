@@ -150,7 +150,7 @@ export const actions = {
   meDelete(id) {
     const error = modelEvaluatorDeleteError(id); if (error) return UI.toast(error);
     const row = getModelEvaluator(id); UI.closeDrawer();
-    UI.modal('删除评估器', `<p>确定删除「${UI.esc(row.name)}」？</p><p>删除后不能用于新建演练。已有任务（含进行中任务）保留创建时的评估规则，演练记录与结果不受影响。复制相关任务时，会提示所需内容已有变更。</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: `App.meDeleteConfirm('${id}')` }));
+    UI.modal('删除评估器', `<p>确定删除「${UI.esc(row.name)}」？</p><p>仅可删除尚未发布的评估器草稿，删除后不可恢复。</p>`, UI.btn('取消', { onclick: 'UI.closeModal()' }) + UI.btn('删除', { kind: 'danger', onclick: `App.meDeleteConfirm('${id}')` }));
   },
   meDeleteConfirm(id) { try { deleteModelEvaluator(id); UI.closeModal(); refresh(); UI.toast('评估器已删除'); } catch (error) { UI.toast(error.message); } },
 };

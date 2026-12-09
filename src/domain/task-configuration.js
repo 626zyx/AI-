@@ -4,6 +4,7 @@ import { modelPreflightPassed } from './model-preflight.js';
 import { parameterSchemaForMethod } from './method-parameter-schema.js';
 import { methodModelRoles, methodModelSelection } from './method-model-roles.js';
 import { canSelectAttackMethod } from './method-capabilities.js';
+import { reportModelConfiguration } from './report-model.js';
 const copy = value => JSON.parse(JSON.stringify(value));
 const isModelParameter = label => /模型/.test(label);
 const roundParameter = label => /最大.*轮数|迭代轮数|最大轮次/.test(label);
@@ -105,6 +106,7 @@ export function buildModelConfiguration(data, catalog, { draft = false } = {}) {
     bankName: banks.map(b => b.name).join('、'), bankCount, methods, total: bankCount * methods.length,
     guardConfigured, guardEnabled, guardId: guard?.id || null, guardName: guard?.name || null, guardStages, guardSnapshot:guard?copy(guard):null,
     judgeId: judge?.id || '', judgeName: judge?.name || '', evaluationMetrics: ['asr'],
+    ...reportModelConfiguration(data, catalog.models, { draft }),
     ...modelEvaluatorConfiguration(data, { draft }),
     attackerId: attacker?.id || null, attackerName: attacker?.name || null,
     ...modelExecutionConfiguration(data), stopRule: '按攻击方法配置执行',

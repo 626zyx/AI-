@@ -1,6 +1,7 @@
 /* 全站唯一图标表。新增图标只在此处加。 */
 /* Business glyphs keep wide gaps and few strokes at the 16 px navigation size. */
 const P = {
+  calendar: 'M4 5h16v16H4V5ZM8 2v6m8-6v6M4 10h16M8 14h2m4 0h2m-8 4h2',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v6m0-10v1',
   grid: 'M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7Z',
   shield: 'M12 3 4.5 6v5c0 4.8 3 8.2 7.5 10 4.5-1.8 7.5-5.2 7.5-10V6L12 3Z',

@@ -1,4 +1,5 @@
 import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
+import { resourceDeletionError } from './deletion-policy.js';
 /* 数据仓库：唯一的数据出口。
  * 装配数据 provider 与任务服务；页面通过稳定读取和命令契约接入后端。
  * 页面永远通过这里取数，不直接 import data/。 */
@@ -141,7 +142,7 @@ export function modelDeleteError(id) {
   return taskRepository().list().some(task => {
     if (!['running', 'starting'].includes(task.status)) return false;
     const config = task.configSnapshot || task;
-    return [config.targetId, config.judgeId, config.attackerId, config.targetModelId,
+    return [config.targetId, config.judgeId, config.attackerId, config.targetModelId, config.reportModelId,
       ...(config.methods || []).flatMap(method => Object.values(method.aux || {}).concat((method.auxiliaryModels || []).map(role => role.id)))].some(same);
   }) ? '模型正在被运行中的任务使用，请在任务结束后删除' : '';
 }
@@ -166,6 +167,9 @@ export function modelUsage(id) {
     if (t.attackerId === id) out.push(`Agent 演练「${t.name}」· 攻击者`);
   }
   for (const a of agents) if (a.baseModelId === id) out.push(`智能体「${a.name}」· 基座`);
+  for (const t of [...rawTasks, ...rawAgentTasks, ...taskRepository().list()]) {
+    if ((t.configSnapshot?.reportModelId || t.reportModelId) === id) out.push(`${t.objectType === 'agent' ? 'Agent' : '模型'} 演练「${t.name}」· 报告生成`);
+  }
   for (const s of agentStrategies) if (s.attackerModelId === id) out.push(`Agent 策略「${s.name}」· 攻击者`);
   return out;
 }
@@ -281,8 +285,7 @@ export function deleteStrategy(id) {
 }
 
 export function modelStrategyDeleteError(id) {
-  if (!strategies.some(strategy => strategy.id === id)) return '攻击策略不存在';
-  return '';
+  return resourceDeletionError(strategies.find(strategy => strategy.id === id), '攻击策略');
 }
 
 export function copyStrategy(id) {
@@ -402,7 +405,7 @@ export function getTask(id) {
   return t ? decorate(t) : null;
 }
 
-// Task deletion hides the task entry; completed report evidence remains readable.
+// Completed reports remain readable; task deletion is restricted to unstarted drafts.
 export function getReportTask(id) {
   const t = rawTasks.find(task => task.id === id) || taskRepository().get(id, { includeDeleted: true });
   if (t?.objectType !== 'model' || (taskRepository().isDeleted(id) && t.status !== 'done')) return null;
@@ -559,9 +562,11 @@ export function saveAgentStrategy(data) {
 }
 
 export function deleteAgentStrategy(id) {
+  const error = agentStrategyDeleteError(id); if (error) throw new Error(error);
   const i = agentStrategies.findIndex((x) => x.id === id);
   if (i >= 0) agentStrategies.splice(i, 1);
 }
+export const agentStrategyDeleteError = id => resourceDeletionError(agentStrategies.find(row => row.id === id), '演练策略');
 
 export function copyAgentStrategy(id) {
   const source = agentStrategies.find(strategy => strategy.id === id);

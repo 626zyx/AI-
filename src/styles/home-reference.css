@@ -2,10 +2,14 @@
 .app-main:has(#welcome-root) { overflow:auto; padding:14px 18px 16px; background:radial-gradient(ellipse at 18% 0%,#e7eef8 0%,transparent 52%),#eef3f8; }
 .page:has(> #welcome-root) { height:100%; min-height:0; }
 #welcome-root { height:100%; min-height:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:30px clamp(100px,13vh,128px) minmax(0,1fr); gap:12px 16px; color:#26394d; }
-#welcome-root > .page-heading { grid-column:1 / -1; }
+#welcome-root > .wb-overview-toolbar { grid-column:1 / -1; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; align-items:center; }
+#welcome-root .wb-time-controls { grid-column:5; display:flex; gap:6px; align-items:center; min-width:0; width:100%; }
+#welcome-root .wb-custom-range { display:flex; flex:none; align-items:center; justify-content:center; gap:5px; height:34px; padding:5px 8px; background:#f9fbfd; color:#60738c; border:1px solid #ccd9e7; border-radius:7px; font:inherit; font-size:12px; white-space:nowrap; cursor:pointer; }
+#welcome-root .wb-custom-range.active { background:#edf4ff; color:#245b9e; border-color:#8babd4; }
+#welcome-root .wb-top-note { margin:0; color:#7b8da2; font-size:10px; line-height:16px; }
 #welcome-root .page-heading h1 { font-size:23px; color:#202e42; font-weight:700; }
-#welcome-root .wb-time-seg { background:#e3eaf3; border:1px solid #dae3ee; border-radius:7px; padding:3px; }
-#welcome-root .wb-time-seg button { padding:5px 16px; border-radius:5px; }
+#welcome-root .wb-time-seg { display:flex; flex:1; min-width:0; background:#e3eaf3; border:1px solid #dae3ee; border-radius:7px; padding:3px; }
+#welcome-root .wb-time-seg button { min-width:0; flex:1; padding:5px 3px; border-radius:5px; font-size:12px; white-space:nowrap; }
 #welcome-root .wb-time-seg button.active { color:#163e76; box-shadow:0 2px 5px #27446912; }
 #welcome-root .wb-kpis { grid-column:1 / -1; grid-row:2; background:none; gap:12px; grid-template-columns:repeat(5,minmax(0,1fr)); }
 #welcome-root .wb-findings-panel { grid-column:1 / -1; grid-row:3; }
@@ -58,7 +62,8 @@
 
 /* The existing two tag dimensions share the same ASR scale. */
 #welcome-root .wo-overview,#welcome-root .wo-analysis,#welcome-root .wo-charts { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); height:100%; min-height:0; min-width:0; padding:0; margin:0; gap:0; }
-#welcome-root .wo-radar-card { position:relative; --radar-heading:58px; grid-template-rows:58px minmax(0,1fr); }
+#welcome-root .wo-radar-card { position:relative; --radar-heading:76px; grid-template-rows:76px minmax(0,1fr); }
+#welcome-root .wo-ranking-note { margin:0; color:#8293a6; font-size:10px; line-height:15px; }
 #welcome-root .wo-radar-card > header { display:flex; flex-direction:column; align-items:stretch; justify-content:start; gap:6px; padding-top:4px; }
 #welcome-root .wo-chart h3 { font-size:14px; line-height:22px; color:#293c51; font-weight:600; }
 #welcome-root .wo-dimension-legend { font-size:10px; gap:12px; margin:0; width:100%; align-self:flex-end; justify-content:flex-end; }
@@ -123,6 +128,8 @@
   #welcome-root { grid-template-columns:minmax(0,1fr); grid-template-rows:28px 88px minmax(0,1fr); gap:10px; }
   #welcome-root .page-heading h1 { font-size:20px; }
   #welcome-root .wb-kpis { gap:7px; }
+  #welcome-root > .wb-overview-toolbar { gap:7px; }
+  #welcome-root .wb-time-controls { grid-column:4 / 6; }
   #welcome-root .wb-kpi { padding:12px 10px; border-radius:9px; }
   #welcome-root .wb-kpi-label { font-size:11px; line-height:16px; }
   #welcome-root .wb-kpi strong { font-size:26px; }
@@ -138,7 +145,7 @@
   #welcome-root .wb-task-table .grid th { padding-block:3px; }
   #welcome-root .wb-task-table .grid td { padding-block:5px; font-size:11px; }
   #welcome-root .wb-task-link { font-size:11px; line-height:15px; -webkit-line-clamp:2; }
-  #welcome-root .wo-radar-card { --radar-heading:42px; grid-template-rows:42px minmax(0,1fr); }
+  #welcome-root .wo-radar-card { --radar-heading:62px; grid-template-rows:62px minmax(0,1fr); }
   #welcome-root .wo-radar-card > header { gap:2px 12px; padding:0; }
   #welcome-root .wo-chart h3 { font-size:12px; flex-basis:auto; }
   #welcome-root .wo-radar-stage { height:auto; width:min(100cqw,calc((100cqh - 52px)*1.6)); max-width:100%; aspect-ratio:8 / 5; }
@@ -152,6 +159,8 @@
   #welcome-root { height:auto; grid-template-columns:minmax(0,1fr); grid-template-rows:auto; gap:12px; }
   #welcome-root .page-heading h1 { font-size:20px; }
   #welcome-root .wb-time-seg button { padding:5px 9px; font-size:11px; }
+  #welcome-root > .wb-overview-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #welcome-root .wb-time-controls { grid-column:1 / -1; }
   #welcome-root .wb-kpis,#welcome-root .wb-findings-panel { grid-column:1; grid-row:auto; }
   #welcome-root .wb-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   #welcome-root .wb-kpi { min-height:100px; padding:14px 16px; }

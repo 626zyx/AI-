@@ -1,4 +1,5 @@
 import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
+import { resourceDeletionError } from './deletion-policy.js';
 import { guardCatalog } from './guard-catalog.js';
 import { qwen3GuardModel, qwen3GuardStrategy } from '../data/qwen3guard-demo.js';
 import { guardModalities, guardRiskScope, validateGuardCapabilities } from './guard-capabilities.js';
@@ -146,9 +147,7 @@ export function createGuardSamples(mapping, stages = STAGES, modalities = ['text
 }
 export function guardStrategyDeleteError(id) {
   const row=loadGuardStrategies().find(row=>row.id===id);
-  if(!row)return '防护策略不存在';
-  if(row.builtin)return '系统防护策略不能删除';
-  return '';
+  return resourceDeletionError(row, '防护策略');
 }
 export function deleteGuardStrategy(id) {
   const error=guardStrategyDeleteError(id);if(error)throw Error(error);

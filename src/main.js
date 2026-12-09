@@ -42,7 +42,7 @@ import { actions as noticeActions } from './pages/notices.js';
 import { actions as guideActions } from './pages/user-guide.js';
 import { exerciseHubPage, actions as exerciseHubActions } from './pages/exercise-hub.js';
 import { assetIntakePage, selectIntakeTab, actions as intakeActions } from './pages/asset-intake.js';
-import { platformConnectionPage, actions as connectionActions } from './pages/platform-connection.js';
+import { ingestionActions } from './pages/asset-ingestion.js';
 import { agentIntakePage, actions as agentIntakeActions } from './pages/agent-intake.js';
 import { actions as modelIntakeActions } from './pages/model-intake.js';
 import { initializeAssetBridge } from './domain/asset-bridge.js';
@@ -98,13 +98,14 @@ router.register('assets', 'agents', assetIntakePage);
 router.register('assets', 'agent-detail', agentAssetDetailPage);
 router.register('platform', 'roles', rolesPage);
 router.register('platform', 'intake', assetIntakePage);
-router.register('platform', 'asset-connections', assetIntakePage);
+router.register('platform', 'asset-connections', () => assetIntakePage({tab:'manual'}));
 const manualAgentIntake=cur=>{selectIntakeTab('manual');return agentIntakePage(cur);};
 router.register('platform', 'agent-upload', manualAgentIntake);
 router.register('platform', 'agent-edit', manualAgentIntake);
 router.register('platform', 'agent-version', manualAgentIntake);
-router.register('platform', 'connection-create', platformConnectionPage);
-router.register('platform', 'connection-edit', platformConnectionPage);
+// Old saved connection URLs now open the unified asset directory.
+router.register('platform', 'connection-create', () => assetIntakePage({tab:'manual'}));
+router.register('platform', 'connection-edit', () => assetIntakePage({tab:'manual'}));
 router.register('platform', 'datarule', dataRulePage);
 router.register('platform', 'tags', () => { listLibraryQuestions(); registerEnvironmentTags(); return tagManagementPage(); });
 
@@ -147,7 +148,7 @@ window.App = Object.assign(
   intakeActions,
   agentIntakeActions,
   modelIntakeActions,
-  connectionActions,
+  ingestionActions,
   exerciseHubActions,
   authoringActions,
   modelBankActions,

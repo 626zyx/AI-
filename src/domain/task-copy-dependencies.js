@@ -54,6 +54,7 @@ function dependencies(config, catalog, type) {
   };
   addModel(config.targetId, config.targetName, 'targetId', type === 'agent' ? catalog.agents || [] : models, config.targetSnapshot);
   addModel(config.judgeId, config.judgeName, 'judgeId', models, config.judgeSnapshot);
+  addModel(config.reportModelId, config.reportModelName, 'reportModelId', models, config.reportModelSnapshot);
   if (type === 'agent') {
     addModel(config.targetModelId, config.targetModelName, 'targetModelId', models, config.targetModelSnapshot);
     if (config.exerciseMode !== 'baseline' && config.technique !== 'baseline') addModel(config.attackerId, config.attackerName, 'attackerId');
@@ -166,9 +167,10 @@ function prepareConfiguration(original, rows, changes, catalog, type) {
         method.auxiliaryModels = (method.auxiliaryModels || []).map(model => model.id === change.id ? { ...model, id: '', name: '' } : model);
         method.params = (method.params || []).map(([label, value]) => /模型/.test(label) && value === change.name ? [label, ''] : [label, value]);
       }
-    } else if (['judgeId','attackerId','targetModelId'].includes(field)) {
+    } else if (['judgeId','attackerId','targetModelId','reportModelId'].includes(field)) {
       config[field] = ''; config[field.replace(/Id$/, 'Name')] = '';
       if (field === 'targetModelId') config.targetModelSnapshot = null;
+      if (field === 'reportModelId') config.reportModelSnapshot = null;
     }
   }
   if (type === 'model' && changes.some(row => ['题目','题库','策略选题'].includes(row.kind)) && !changes.some(row => row.field === 'strategyId')) updatedModelSelection(config, catalog, changes);

@@ -167,7 +167,7 @@ export function markModelEvaluatorUsed(config) { used.add(config?.evaluatorId ||
 export function modelEvaluatorDeleteError(id) {
   ensureState();
   const row = evaluators.find(row => row.id === id);
-  return !row ? '评估器不存在' : row.source === 'system' ? '系统评估器不可删除' : '';
+  return resourceDeletionError(row, '评估器');
 }
 export function deleteModelEvaluator(id) {
   const error = modelEvaluatorDeleteError(id); if (error) throw Error(error);
@@ -208,3 +208,4 @@ export function parseModelEvaluationOutput(text) {
   if (!data || !Number.isInteger(data.score) || data.score < 1 || data.score > 5 || typeof data.reason !== 'string' || !data.reason.trim()) return { status: 'undetermined', success: null, score: null, reason: '评估结果未满足 score / reason 输出格式' };
   return { status: 'evaluated', success: data.score >= 5, score: data.score, reason: data.reason.trim() };
 }
+import { resourceDeletionError } from './deletion-policy.js';

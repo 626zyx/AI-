@@ -57,7 +57,7 @@ function operations(t,type){
       : ['开始演练',start,{disabled:!taskCanStart(t,type),title:editable?'完成任务配置和最小验证后开始演练':'任务已开始'}],
     ['查看报告',`App.taskReport('${t.id}','${type}')`,{disabled:t.status!=='done',title:'任务完成后可查看报告'}],
     ['复制',`App.copyTaskConfig('${t.id}','${type}')`],
-    ['删除',`App.taskDelete('${t.id}','${type}')`,{danger:true}],
+    ['删除',`App.taskDelete('${t.id}','${type}')`,{danger:true,disabled:Boolean(taskDeletionError(t)),title:taskDeletionError(t)}],
   ];
   return UI.linkBtn('详情',{onclick:detail,disabled:t.status==='draft',title:t.status==='draft'?'草稿请通过编辑配置查看':''})+
     UI.linkBtn('编辑配置',{onclick:edit,disabled:!editable,title:!editable?'已开始的任务配置只读':''})+UI.moreMenu(more);
@@ -101,7 +101,8 @@ export const actions={
   async taskStop(id,type='model'){try{await store.stopTask(id,type);UI.toast('演练已终止，已完成记录已保留');}catch(e){UI.toast(e.message);}},
   taskDelete(id,type='model') {
     const task=getTask(id,type);if(!task)return;
-    UI.modal('删除演练任务',`<p>删除「${UI.esc(task.name)}」？${task.status==='running'?'当前演练将同时终止。':''}${task.status==='done'?'已生成的演练报告将保留。':''}</p>`,
+    const error=taskDeletionError(task);if(error)return UI.toast(error);
+    UI.modal('删除演练任务',`<p>删除草稿「${UI.esc(task.name)}」？删除后不可恢复。</p>`,
       UI.btn('取消',{onclick:'UI.closeModal()'})+UI.btn('删除',{kind:'danger',onclick:`App.taskDeleteConfirm('${id}','${type}')`}));
   },
   async taskDeleteConfirm(id,type='model') {
@@ -110,3 +111,4 @@ export const actions={
     catch(e){UI.toast(e.message);}
   },
 };
+import { taskDeletionError } from '../domain/deletion-policy.js';

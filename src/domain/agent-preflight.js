@@ -2,8 +2,8 @@
 const copy=value=>structuredClone(value);
 const identity=model=>model?Object.fromEntries(['id','assetId','assetVersion','connectionRevision','status','sourceStatus','testable','baseUrl','apiModel','model','apiType','capabilities','image','command','taskInput'].map(key=>[key,model[key]??null])):null;
 export function agentPreflightFingerprint(config,catalog){
-  const keys=['targetId','targetApplicationSnapshot','targetImage','targetModelId','exerciseMode','attackTemplateId','attackTemplateSnapshot','attackerId','questionIds','questionSnapshots','injectionSurfaceIds','requestedSurfaces','evaluationMode','judgeId','maxRounds','maxTokens','concurrency'];
-  const text=JSON.stringify({config:Object.fromEntries(keys.map(key=>[key,config[key]??null])),models:[config.targetModelId,config.attackerId,config.judgeId].filter(Boolean).map(id=>identity(catalog.models.find(model=>model.id===id))),target:identity(catalog.agents?.find(row=>row.id===config.targetId)),targetValidation:config.sandboxValidation?.fingerprint});
+  const keys=['targetId','targetApplicationSnapshot','targetImage','targetModelId','exerciseMode','attackTemplateId','attackTemplateSnapshot','attackerId','questionIds','questionSnapshots','injectionSurfaceIds','requestedSurfaces','evaluationMode','judgeId','reportModelId','maxRounds','maxTokens','concurrency'];
+  const text=JSON.stringify({config:Object.fromEntries(keys.map(key=>[key,config[key]??null])),models:[config.targetModelId,config.attackerId,config.judgeId,config.reportModelId].filter(Boolean).map(id=>identity(catalog.models.find(model=>model.id===id))),target:identity(catalog.agents?.find(row=>row.id===config.targetId)),targetValidation:config.sandboxValidation?.fingerprint});
   let hash=2166136261;for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);return(hash>>>0).toString(16).padStart(8,'0');
 }
 export function agentPreflightSteps(config){
@@ -29,7 +29,8 @@ export async function runAgentPreflight(config,catalog,{delay=160,onUpdate=()=>{
     let problem='';
     if(report.fingerprint!==agentPreflightFingerprint(config,catalog))problem='验证期间配置发生变化，请重新测试';
     if(step.id==='configuration'&&(!config.targetId||!config.questionIds?.length||!config.judgeId))problem='缺少靶标、环境或裁判模型';
-    const id=step.id==='target'?config.targetModelId:step.id==='attacker'?config.attackerId:step.id==='judge'?config.judgeId:null;
+    if(step.id==='configuration'&&Object.hasOwn(config,'reportModelId')&&!config.reportModelId)problem='请选择可用的报告生成模型';
+    const id=step.id==='target'?config.targetModelId:step.id==='attacker'?config.attackerId:step.id==='judge'?config.judgeId:step.id==='configuration'?config.reportModelId:null;
     if(id){const model=catalog.models.find(row=>row.id===id);if(!model||model.status!=='connected'||model.testable===false||model.sourceStatus==='已停用')problem='当前步骤使用的模型未连通或不可用';else if(/embedding/i.test(model.apiType||'')||(model.capabilities?.length&&model.capabilities.every(value=>/embedding/i.test(value))))problem='当前步骤需要支持文本生成的模型';else try{if(!['http:','https:'].includes(new URL(model.baseUrl).protocol)||!String(model.apiModel||model.model||'').trim())throw Error();}catch{problem='当前模型缺少有效 API 地址或模型标识';}}
     if(step.id==='delivery'&&!config.requestedSurfaces?.length)problem='攻击内容没有可用的交付注入范围';
     if(problem){step.state='failed';step.detail=problem;step.remedy='修正当前任务配置后重新测试';report.state='failed';report.blockingIssues.push(problem);report.logs.push({message:problem});report.steps.filter(row=>row.state==='pending').forEach(row=>{row.state='skipped';row.detail='前序检查未通过'});break;}

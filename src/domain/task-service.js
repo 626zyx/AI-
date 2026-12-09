@@ -1,4 +1,5 @@
 import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
+import { taskDeletionError } from './deletion-policy.js';
 /* 任务生命周期服务：负责命令校验、订阅和执行调度，不读 DOM。
  * store 只装配依赖并转发 API；持久化交给 repository，证据投影交给 replay。
  * 数据及仓库可注入，替换服务端 provider 时不改页面的任务契约。 */
@@ -110,7 +111,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
   }
 
   function configurationOf(source) {
-    const keys = ['objectType', 'targetId', 'targetName', 'targetAssetId', 'targetAssetVersion', 'targetSnapshot', 'targetApplicationSnapshot', 'strategyId', 'strategyName', 'judgeId', 'judgeName',
+    const keys = ['objectType', 'targetId', 'targetName', 'targetAssetId', 'targetAssetVersion', 'targetSnapshot', 'targetApplicationSnapshot', 'strategyId', 'strategyName', 'judgeId', 'judgeName', 'reportModelId', 'reportModelName', 'reportModelSnapshot',
       'guardId', 'guardName', 'guardStages', 'guardSnapshot', 'bankName', 'bankCount', 'concurrency', 'maxTokens',
       'sceneBankId', 'sceneBankName', 'technique', 'techniqueName', 'attackerId', 'attackerName', 'taskIdSnapshot', 'targetTimeout', 'total',
       'banks', 'guardConfigured', 'guardEnabled', 'evaluationMetrics', 'maxRounds', 'stopRule', 'injectionSurfaceIds', 'requestedSurfaces',
@@ -134,7 +135,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     const selectedUserTask = repository.get(selectedId, { includeDeleted: true });
     const selectedConfiguration = old?.configurationMode === 'selected' || (type === 'agent' && !old && !data.sourceTaskId) || (
       selectedUserTask?.configurationMode === 'selected'
-      || ['targetId', 'strategyId', 'judgeId', 'guardConfigured', 'guardEnabled', 'guardStages', 'evaluatorId', 'attackMode', 'methods', 'banks'].some(key => Object.hasOwn(data, key)));
+      || ['targetId', 'strategyId', 'judgeId', 'reportModelId', 'guardConfigured', 'guardEnabled', 'guardStages', 'evaluatorId', 'attackMode', 'methods', 'banks'].some(key => Object.hasOwn(data, key)));
     const source = selectedConfiguration ? null : rawSource(selectedUserTask?.sourceTaskId || selectedId, type);
     if (!selectedConfiguration && !source) throw new Error('演练配置不可用');
     let name = String(data.name || '').trim();
@@ -158,6 +159,7 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
         const update = keys => keys.forEach(key => { config[key] = validated[key]; });
         if (!sameId('targetId') || validated.targetAssetId) update(['targetId', 'targetName', 'targetAssetId', 'targetAssetVersion', 'targetSnapshot']);
         if (!sameId('judgeId')) update(['judgeId', 'judgeName']);
+        if (!sameId('reportModelId') || !previousConfig.reportModelSnapshot) update(['reportModelId', 'reportModelName', 'reportModelSnapshot']);
         if (!sameId('evaluatorId') || !previousConfig.evaluatorSnapshot) update(['evaluatorId', 'evaluatorName', 'evaluatorSnapshot']);
         const attackMode = nextInput.attackMode || 'strategy';
         const attackChanged = data.refreshStrategySnapshot === true || attackMode !== (previousConfig.attackMode || 'strategy') || !sameId('strategyId')
@@ -359,10 +361,9 @@ export function createTaskService({ modelTasks, modelUnits, agentTasks, agentUni
     if (repository.isDeleted(id)) return id;
     const local = repository.get(id), record = local || rawSource(id, type);
     if (!record || record.objectType !== type) throw new Error('任务不存在');
+    const error = taskDeletionError(record); if (error) throw new Error(error);
     const deletedAt = taskNow();
-    // Stop and hide in one write; a failed save leaves both the task and timer intact.
-    const stopped = local?.status === 'running' ? { ...local, status: 'stopped', finishedAt: deletedAt, updatedAt: deletedAt } : local;
-    repository.softDelete(id, { objectType: type, deletedAt, record: stopped });
+    repository.softDelete(id, { objectType: type, deletedAt, record });
     clearTaskTimer(id);
     runtimeErrors.delete(id);
     notifyTasks(id, type);

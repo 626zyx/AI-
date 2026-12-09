@@ -140,7 +140,6 @@ export const BUSINESS_ICONS = Object.freeze({
 });
 
 export const NAV = [
-  { id: 'home', label: '首页', icon: 'chart' },
   { id: 'exercise', label: '演练场', icon: BUSINESS_ICONS.tasks },
   { id: 'strategy', label: '演练策略', icon: BUSINESS_ICONS.strategy },
   { id: 'platform', label: '设置', icon: 'settings' },

@@ -5,6 +5,7 @@ import { getAgentQuestions } from './agent-environments.js';
 import { getAgentAttackTemplate } from './agent-attack-library.js';
 import { sandboxTargetValidationPassed, sandboxTargetSurfaces } from './sandbox-validation.js';
 import { resolveApplicationTarget } from './application-target.js';
+import { reportModelConfiguration } from './report-model.js';
 
 const copy = value => value == null ? null : structuredClone(value);
 export const modelApiIdentity = model => model?.apiModel || model?.model || model?.modelName || '';
@@ -88,6 +89,7 @@ export function buildAgentConfiguration(data, catalog, { draft = false } = {}) {
     injectionSurfaceIds: requestedSurfaces.map(surface => surface.id), requestedSurfaces,
     evaluationMode, evalStrategy: 'llm',
     judgeId: judge?.id || '', judgeName: judge?.name || '', evaluationMetrics: ['asr'],
+    ...reportModelConfiguration(data, catalog.models, { draft }),
     evaluationProvenance: 'planned', executionIntent: 'historical-demo',
     guardEnabled: false, guardId: null, guardName: null, guardStages: [], concurrency: 3, targetTimeout: null, maxRounds: 1,
     executionBudgetNote: '演示采用原归档逐题预算；只回放最终保留尝试，不发起在线调用。',

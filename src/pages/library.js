@@ -5,7 +5,7 @@ import * as store from '../domain/store.js';
 import { detailFields, detailBlock, detailContent, detailTableField, parameterTable, openConfigDetail } from '../core/config-detail.js';
 import { authoringListRows } from './resource-authoring.js';
 import { openRtJson } from '../domain/resource-authoring.js';
-import { getModelBankUsage } from '../domain/model-bank-authoring.js';
+import { getModelBankUsage, modelBankDeleteError } from '../domain/model-bank-authoring.js';
 import { assignQuestionDisplayNumbers } from '../domain/question-display-numbers.js';
 import { canEditMethodDefaults, methodParameterSchema, getMethodDefaults, methodDefaultsUpdatedAt, saveMethodParameters, resetMethodParameters } from '../domain/method-defaults.js';
 
@@ -167,7 +167,7 @@ function bankActions(b) {
   const more = b.userResource ? [
     ['版本更新', `App.mbNewVersion('${b.id}')`, { disabled: b.status === 'draft' }],
     ['导出', `App.mbExport('${b.id}')`],
-    ['删除', `App.mbDelete('${b.id}')`, { danger: true, disabled: getModelBankUsage(b.id).used }],
+    ['删除', `App.mbDelete('${b.id}')`, { danger: true, disabled: Boolean(modelBankDeleteError(b.id)), title: modelBankDeleteError(b.id) }],
   ] : [
     ['导出', `App.exportBank('${b.id}')`],
   ];

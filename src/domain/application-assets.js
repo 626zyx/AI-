@@ -21,6 +21,11 @@ const encode = value => encodeURIComponent(value).replaceAll("'", '%27');
 const identity = (source, id) => `${source ? 'platform:' + encode(source) : 'manual'}:${encode(id)}`;
 const metadataFields = ['assetId', 'name', 'enterpriseVersion', 'sourceStatus', 'addressType', 'address', 'sourceUpdatedAt', 'sourceName'];
 let fallbackState;
+let sourceLookup = null;
+export function registerApplicationSourceLookup(lookup) { sourceLookup = lookup; }
+export function applicationIntakeMethod(asset) {
+  return asset?.intakeMethod === 'api' || asset?.platformConnectionId || String(asset?.id || '').startsWith('api:') ? 'api' : 'manual';
+}
 
 const addressTypeValue = value => {
   const text = clean(value);
@@ -46,12 +51,12 @@ function inferAddressType(address) {
 function migrateRecord(record, source = record.platformConnectionId) {
   const candidate = addressTypeValue(record.addressType);
   const addressType = APPLICATION_ADDRESS_TYPES.some(type => type.value === candidate) ? candidate : candidate ? 'other' : inferAddressType(record.address);
-  return { ...record, addressType, ...(!source ? { sourceName: '手动上传' } : {}) };
+  return { ...record, addressType, ...(!source ? { sourceName: applicationIntakeMethod(record)==='api'?'API 接入':'手动上传' } : {}) };
 }
-function migratedState(saved) {
+function migratedState(saved, readOnly = false) {
   const assets = saved.assets.map(asset => ({ ...migrateRecord(asset), versions: (asset.versions || []).map(version => migrateRecord(version, asset.platformConnectionId)) }));
   const migrated = { ...saved, assets };
-  if (JSON.stringify(migrated) !== JSON.stringify(saved)) persist(migrated);
+  if (!readOnly && JSON.stringify(migrated) !== JSON.stringify(saved)) persist(migrated);
   return migrated;
 }
 
@@ -89,7 +94,7 @@ function legacyDirectory() {
     return { ...migrateRecord(versions.at(-1)), versions: versions.map(version => migrateRecord(version)) };
   });
 }
-function state() {
+function state({ readOnly = false } = {}) {
   const target = storage();
   if (target) {
     let raw;
@@ -101,11 +106,11 @@ function state() {
         saved = JSON.parse(raw);
         if (saved.schema !== 1 || !Array.isArray(saved.assets)) throw Error();
       } catch { throw Error('已保存的资产信息无法读取，请保留浏览器数据并联系管理员'); }
-      return migratedState(saved);
+      return migratedState(saved, readOnly);
     }
-  } else if (fallbackState) return migratedState(copy(fallbackState));
+  } else if (fallbackState) return migratedState(copy(fallbackState), readOnly);
   const initial = { schema: 1, assets: legacyDirectory() };
-  persist(initial);
+  if (!readOnly) persist(initial);
   return initial;
 }
 function recordErrors(data) {
@@ -136,17 +141,19 @@ function metadata(raw, previous = {}) {
     sourceUpdatedAt: clean(raw.sourceUpdatedAt ?? raw.updatedAt ?? previous.sourceUpdatedAt),
   };
 }
-function putAsset(store, data, source, sourceName, at = now()) {
-  const id = identity(source, data.assetId);
-  const previous = store.assets.find(asset => asset.id === id);
+function putAsset(store, data, source, sourceName, at = now(), options = {}) {
+  const id = options.existing?.id || options.id || identity(source, data.assetId);
+  const previous = options.existing || store.assets.find(asset => asset.id === id);
   const next = { ...previous, ...data, id, platformConnectionId: source, sourceName,
+    ...(options.intakeMethod?{intakeMethod:options.intakeMethod}:{}),
     createdAt: previous?.createdAt || at, updatedAt: previous?.updatedAt || at,
-    lastSyncedAt: source ? at : null };
+    lastSyncedAt: source || options.intakeMethod==='api' ? at : null };
   const changed = !previous || metadataFields.some(field => previous[field] !== next[field]);
   next.versions = copy(previous?.versions || []);
   if (changed) {
     next.updatedAt = at;
-    if (!next.sourceUpdatedAt) next.sourceUpdatedAt = at;
+    if (options.platformTimestampOnly) delete next.sourceUpdatedAt;
+    else if (!next.sourceUpdatedAt) next.sourceUpdatedAt = at;
     next.versions.push(snapshot(next));
   }
   if (previous) store.assets[store.assets.indexOf(previous)] = next;
@@ -154,18 +161,19 @@ function putAsset(store, data, source, sourceName, at = now()) {
   return next;
 }
 
-export function listApplicationAssets({ source = 'all', query = '', sourceStatus = 'all', addressType = 'all' } = {}) {
+export function listApplicationAssets({ source = 'all', intakeMethod = 'all', query = '', sourceStatus = 'all', addressType = 'all', readOnly = false } = {}) {
   const q = clean(query).toLowerCase();
-  return copy(state().assets.map(currentSource).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).filter(asset =>
-    (!source || source === 'all' || (source === 'manual' ? !asset.platformConnectionId : asset.platformConnectionId === source)) &&
+  return copy(state({readOnly}).assets.map(currentSource).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).filter(asset =>
+    (!source || source === 'all' || (source === 'manual' ? applicationIntakeMethod(asset)==='manual' : asset.platformConnectionId === source)) &&
+    (!intakeMethod || intakeMethod === 'all' || applicationIntakeMethod(asset) === intakeMethod) &&
     (!sourceStatus || sourceStatus === 'all' || asset.sourceStatus === sourceStatus) &&
     (!addressType || addressType === 'all' || asset.addressType === addressTypeValue(addressType)) &&
     (!q || [asset.name, asset.assetId, asset.address, asset.sourceName].join(' ').toLowerCase().includes(q))
   ));
 }
 function currentSource(asset) {
-  const connection = asset.platformConnectionId ? getPlatformConnection(asset.platformConnectionId) : null;
-  return connection ? { ...asset, sourceName: connection.name } : asset;
+  const intakeMethod=applicationIntakeMethod(asset);
+  return { ...asset, intakeMethod, sourceName:intakeMethod==='api'?'API 接入':'手动登记' };
 }
 export function getApplicationAsset(id) {
   const asset = state().assets.find(row => row.id === id);
@@ -175,9 +183,12 @@ export function saveManualApplication(raw, { id } = {}) {
   const store = state();
   const explicit = id ? store.assets.find(asset => asset.id === id) : null;
   if (id && !explicit) throw Error('资产不存在');
-  if (explicit?.platformConnectionId || raw.platformConnectionId) throw Error('平台同步资产由来源平台维护，不能编辑');
+  if (explicit && applicationIntakeMethod(explicit)==='api' || raw.platformConnectionId || raw.intakeMethod==='api') throw Error('API 接入资产由接口推送维护，不能编辑，请通过 API 更新');
   const requestedId = clean(raw.assetId ?? raw.id ?? explicit?.assetId);
-  const existing = explicit || store.assets.find(asset => !asset.platformConnectionId && asset.assetId === requestedId);
+  const matching=store.assets.filter(asset=>asset.assetId===requestedId);
+  if(matching.length>1)throw Error('资产 ID 对应多条历史目录记录，存在冲突，请先处理重复记录');
+  if(matching.some(asset=>applicationIntakeMethod(asset)==='api'))throw Error('资产 ID 已由 API 接入占用，不能登记为手动资产');
+  const existing = explicit || matching[0];
   const data = metadata(raw, existing || {});
   if (!data.assetId) data.assetId = 'app-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9));
   if (existing && data.assetId !== existing.assetId) throw Error('已有资产的 ID 不能修改');
@@ -186,7 +197,7 @@ export function saveManualApplication(raw, { id } = {}) {
   if (!APPLICATION_STATUSES.includes(data.sourceStatus)) throw Error('请选择有效的发布状态');
   const at = now();
   if (existing && !raw.sourceUpdatedAt && !raw.updatedAt && ['name', 'enterpriseVersion', 'sourceStatus', 'addressType', 'address'].some(field => existing[field] !== data[field])) data.sourceUpdatedAt = at;
-  const result = putAsset(store, data, '', '手动上传', at);
+  const result = putAsset(store, data, '', '手动上传', at, {existing,intakeMethod:'manual'});
   persist(store);
   return copy(result);
 }
@@ -213,6 +224,30 @@ export function syncApplicationAssets(connection, records) {
   });
   persist(store);
   return copy({ imported, errors });
+}
+
+// A single enterprise catalog identifies API assets by assetId. Legacy platform
+// records retain their internal IDs and history when updated by this endpoint.
+export function ingestApplicationAssets(records) {
+  if(!Array.isArray(records))throw Error('资产清单格式不正确');
+  const store=state(),imported=[],errors=[],counts=new Map(),at=now();let changed=false;
+  for(const raw of records){const id=clean(raw?.assetId);counts.set(id,(counts.get(id)||0)+1);}
+  records.forEach((raw,index)=>{
+    const data=metadata({...raw,sourceUpdatedAt:undefined,updatedAt:undefined});delete data.sourceUpdatedAt;
+    const matching=store.assets.filter(asset=>asset.assetId===data.assetId),issues=recordErrors(data);
+    if(!APPLICATION_STATUSES.includes(data.sourceStatus))issues.push('发布状态需为未发布、已发布、已下架或已停用');
+    if(counts.get(data.assetId)>1)issues.push('同一批次资产 ID 重复');
+    if(matching.length>1)issues.push('资产 ID 对应多条历史目录记录，存在冲突，请先处理重复记录');
+    else if(matching[0]&&applicationIntakeMethod(matching[0])!=='api')issues.push('资产 ID 已由登记资产占用，API 不能覆盖手动登记资产');
+    const previous=matching.length===1?matching[0]:null;
+    const same=previous&&['assetId','name','enterpriseVersion','sourceStatus','addressType','address'].every(key=>previous[key]===data[key]);
+    if(issues.length){errors.push({row:index+1,errors:issues});return;}
+    if(same){imported.push(copy(previous));return;}
+    imported.push(putAsset(store,data,previous?.platformConnectionId||'',previous?.sourceName||'API 接入',at,{existing:previous,id:'api:'+encode(data.assetId),intakeMethod:'api',platformTimestampOnly:true}));
+    changed=true;
+  });
+  if(changed)persist(store);
+  return copy({imported,errors});
 }
 
 const CSV_FIELDS = ['assetId', 'name', 'enterpriseVersion', 'sourceStatus', 'address', 'addressType', 'updatedAt'];
@@ -255,10 +290,13 @@ export function previewApplicationCsv(text) {
   const counts = new Map();
   parsed.forEach(({ raw }) => counts.set(clean(raw.assetId), (counts.get(clean(raw.assetId)) || 0) + 1));
   return parsed.map(({ row, raw, malformed }) => {
-    const existing = current.find(asset => !asset.platformConnectionId && asset.assetId === clean(raw.assetId));
+    const matching=current.filter(asset=>asset.assetId===clean(raw.assetId));
+    const existing=matching.length===1&&applicationIntakeMethod(matching[0])==='manual'?matching[0]:null;
     // Older templates may contain a date; platform update time is always generated locally.
     const data = metadata({ ...raw, updatedAt: undefined }, existing || {});
     const errors = recordErrors(data);
+    if(matching.length>1)errors.push('资产 ID 对应多条历史目录记录，存在冲突，请先处理重复记录');
+    else if(matching.some(asset=>applicationIntakeMethod(asset)==='api'))errors.push('资产 ID 已由 API 接入占用，不能登记为手动资产');
     if (malformed) errors.push('本行列数与表头不一致');
     if (counts.get(data.assetId) > 1) errors.push('同一批次资产 ID 重复');
     if (!APPLICATION_STATUSES.includes(data.sourceStatus)) errors.push('发布状态需为未发布、已发布、已下架或已停用');

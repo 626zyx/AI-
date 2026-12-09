@@ -1,4 +1,5 @@
 import { shortText, longText, textError, generatedName, copyName, characterCount, searchText } from './input-rules.js';
+import { resourceDeletionError } from './deletion-policy.js';
 /* System attacker catalog. Display translation of OpenART; permissions stay in runtime config. */
 export const AGENT_ATTACK_PROMPT_SECTIONS = [
   { title: '目标与环境', items: [
@@ -79,9 +80,7 @@ export function copyAgentAttackTemplate(id) {
 }
 export function agentAttackTemplateDeleteError(id) {
   const row = getAgentAttackTemplate(id);
-  if (!row) return '攻击者不存在';
-  if (row.source === 'system') return '系统攻击者不可删除';
-  return '';
+  return resourceDeletionError(row, '攻击者');
 }
 export function deleteAgentAttackTemplate(id) {
   const error = agentAttackTemplateDeleteError(id);
