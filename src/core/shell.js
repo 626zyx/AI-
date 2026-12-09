@@ -10,8 +10,10 @@ let shellEl = null;
 let headerEl = null;
 let sidebarEl = null;
 let mainEl = null;
+let publicLanding = null;
 
-export function mount() {
+export function mount({ landingPage } = {}) {
+  publicLanding = landingPage;
   shellEl = document.getElementById('app');
   headerEl = document.getElementById('app-header');
   sidebarEl = document.getElementById('app-sidebar');
@@ -25,16 +27,16 @@ function bellBadge() {
 }
 
 function renderHeader(cur) {
-  const loggedIn = isAuthenticated(), ready = isDemoReady(), user = currentDemoUser();
+  const loggedIn = isAuthenticated(), user = currentDemoUser();
   const nav = NAV.map(
     (n) =>
-      `<button ${ready ? '' : 'disabled'} class="${(cur.page === 'agent' ? 'exercise' : cur.page) === n.id ? 'active' : ''}" onclick="Shell.go('${n.id}')">${esc(n.label)}</button>`,
+      `<button class="${(cur.page === 'agent' ? 'exercise' : cur.page) === n.id ? 'active' : ''}" onclick="Shell.go('${n.id}')">${esc(n.label)}</button>`,
   ).join('');
   headerEl.innerHTML = `
-    <button class="brand" ${ready ? '' : 'disabled'} onclick="Shell.go('home','home')"><b>AI</b><b class="brand-accent"> Range</b></button>
-    <nav class="top-nav" aria-label="平台主导航">${nav}</nav>
+    <button class="brand" onclick="Shell.go('home','home')"><b>AI</b><b class="brand-accent"> Range</b></button>
+    ${loggedIn ? `<nav class="top-nav" aria-label="平台主导航">${nav}</nav>` : ''}
     <div class="header-actions">
-      ${loggedIn ? `${ready ? `<button class="guide-button" title="使用指南" aria-label="使用指南" onclick="App.openUserGuide()">${icon('book', 18)}<span>使用指南</span></button><button class="icon-btn bell-btn" title="消息通知" aria-label="消息通知" onclick="Shell.notify()">${icon('bell', 18)}${bellBadge()}</button>` : '<button type="button" class="btn primary header-connect" data-demo-login onclick="App.authConnect()">去连接</button>'}${user ? `<div class="header-user"><span>${esc(user.username)}</span><button class="link-btn" data-demo-login onclick="App.authLogout()">退出</button></div>` : ''}` : '<button type="button" class="btn primary header-login" data-demo-login onclick="App.authOpen()">登录</button>'}
+      ${loggedIn ? `<button class="guide-button" title="使用指南" aria-label="使用指南" onclick="App.openUserGuide()">${icon('book', 18)}<span>使用指南</span></button><button class="icon-btn bell-btn" title="消息通知" aria-label="消息通知" onclick="Shell.notify()">${icon('bell', 18)}${bellBadge()}</button>${user ? `<div class="header-user"><span>${esc(user.username)}</span><button class="link-btn" data-demo-login onclick="App.authLogout()">退出</button></div>` : ''}` : '<button type="button" class="btn primary header-login" data-demo-login onclick="App.authOpen()">登录</button>'}
     </div>`;
 }
 
@@ -83,20 +85,29 @@ function restoreFocus(snap) {
 let lastKey = null;
 
 export function render(cur) {
-  const key = `${cur.page}/${cur.sub}/${cur.param || ''}`;
+  const landing = !isDemoReady() && cur.page === 'home';
+  const key = `${landing ? 'public' : 'workspace'}/${cur.page}/${cur.sub}/${cur.param || ''}`;
   /* 同一条路由的重绘（筛选、切标签）保留焦点与滚动位置；换页则从头开始。 */
   const samePage = key === lastKey;
   const snap = samePage ? captureFocus() : null;
   const scroll = samePage ? mainEl.scrollTop : 0;
   lastKey = key;
+  shellEl.classList.toggle('is-landing',landing);
   renderHeader(cur);
-  renderSidebar(cur);
+  if (landing) {
+    sidebarEl.innerHTML = '';
+    sidebarEl.hidden = true;
+    shellEl.classList.add('side-collapsed');
+  } else {
+    sidebarEl.hidden = false;
+    renderSidebar(cur);
+  }
   /* 切页即收起所有覆盖层：弹窗/抽屉属于上一个页面的上下文 */
   document.querySelectorAll('.overlay.open').forEach((el) => el.classList.remove('open'));
   const fn = router.resolve(cur.page, cur.sub);
-  mainEl.innerHTML = `<div class="page">${fn ? fn(cur) : ''}</div>`;
-  mainEl.toggleAttribute('data-readonly', !isDemoReady());
-  if (!isDemoReady()) {
+  mainEl.innerHTML = landing ? publicLanding() : `<div class="page">${fn ? fn(cur) : ''}</div>`;
+  mainEl.toggleAttribute('data-readonly', !isDemoReady() && !landing);
+  if (!isDemoReady() && !landing) {
     mainEl.querySelectorAll('button,input,select,textarea').forEach(control=>{control.disabled=true;});
     mainEl.querySelectorAll('a,summary,[role="button"]').forEach(control=>{control.setAttribute('aria-disabled','true');control.setAttribute('tabindex','-1');});
   }
@@ -108,6 +119,7 @@ export function render(cur) {
 /* 供 onclick 调用的全局入口 */
 export const api = {
   go(page, sub = null, param = null) {
+    if (!isDemoReady() && page !== 'home') { window.App?.authOpen?.(); return; }
     router.nav(page, sub, param);
   },
   notify() {

@@ -56,6 +56,7 @@ import { syncIdeScroll, syncIdeEditor, ideCodeKey } from './core/web-ide.js';
 import { agentWebIdePage, actions as agentWebIdeActions } from './pages/agent-web-ide.js';
 import { initializeDemoSession, isDemoReady } from './domain/demo-session.js';
 import { actions as loginActions } from './pages/demo-login.js';
+import { landingPage } from './pages/landing.js';
 
 initializeDemoSession();
 initializeAssetBridge();
@@ -164,11 +165,11 @@ window.Shell = shell.api;
 
 router.beforeNavigate(({to}) => isDemoReady() || to.page === 'home');
 document.addEventListener('click', event => {
-  if (isDemoReady() || !event.target.closest?.('#app') || event.target.closest('[data-demo-login]')) return;
+  if (isDemoReady() || !event.target.closest?.('#app') || event.target.closest('#app.is-landing,[data-demo-login]')) return;
   event.preventDefault(); event.stopImmediatePropagation();
 }, true);
 
-shell.mount();
+shell.mount({ landingPage });
 let disposePage = () => {};
 router.setRenderer(() => {
   // A reload drops page-session tasks; their old detail links return to the list.

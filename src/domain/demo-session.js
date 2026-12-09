@@ -9,7 +9,7 @@ export function initializeDemoSession() {
   if (enabled) return;
   enabled = true;
   // Each document load starts the demo again, including a reload of a deep link.
-  // Old sessionStorage records must never skip the initial homepage or guidance.
+  // Old sessionStorage records must never skip the public product page.
   user = null;
   ready = false;
   write('sessionStorage',DEMO_SESSION_KEY,null);
