@@ -1,178 +1,234 @@
-/* Exercise overview: shared period metrics, visualization left and task results right. */
-.app-main:has(#welcome-root) { overflow:auto; padding:14px 18px 16px; background:radial-gradient(ellipse at 18% 0%,#e7eef8 0%,transparent 52%),#eef3f8; }
-.page:has(> #welcome-root) { height:100%; min-height:0; }
-#welcome-root { height:100%; min-height:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:30px clamp(100px,13vh,128px) minmax(0,1fr); gap:12px 16px; color:#26394d; }
-#welcome-root > .wb-overview-toolbar { grid-column:1 / -1; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; align-items:center; }
-#welcome-root .wb-time-controls { grid-column:5; display:flex; gap:6px; align-items:center; min-width:0; width:100%; }
-#welcome-root .wb-custom-range { display:flex; flex:none; align-items:center; justify-content:center; gap:5px; height:34px; padding:5px 8px; background:#f9fbfd; color:#60738c; border:1px solid #ccd9e7; border-radius:7px; font:inherit; font-size:12px; white-space:nowrap; cursor:pointer; }
-#welcome-root .wb-custom-range.active { background:#edf4ff; color:#245b9e; border-color:#8babd4; }
-#welcome-root .wb-top-note { margin:0; color:#7b8da2; font-size:10px; line-height:16px; }
-#welcome-root .page-heading h1 { font-size:23px; color:#202e42; font-weight:700; }
-#welcome-root .wb-time-seg { display:flex; flex:1; min-width:0; background:#e3eaf3; border:1px solid #dae3ee; border-radius:7px; padding:3px; }
-#welcome-root .wb-time-seg button { min-width:0; flex:1; padding:5px 3px; border-radius:5px; font-size:12px; white-space:nowrap; }
-#welcome-root .wb-time-seg button.active { color:#163e76; box-shadow:0 2px 5px #27446912; }
-#welcome-root .wb-kpis { grid-column:1 / -1; grid-row:2; background:none; gap:12px; grid-template-columns:repeat(5,minmax(0,1fr)); }
-#welcome-root .wb-findings-panel { grid-column:1 / -1; grid-row:3; }
-#welcome-root .wb-kpi { position:relative; isolation:isolate; overflow:hidden; min-height:0; padding:16px 20px; gap:8px; border:1px solid #ffffff16; border-radius:12px; background:linear-gradient(118deg,#112653,#193e75); box-shadow:0 7px 16px #183c7424; }
-#welcome-root .wb-kpi:nth-child(2) { background:linear-gradient(118deg,#075873,#147e91); box-shadow:0 7px 16px #09647921; }
-#welcome-root .wb-kpi:nth-child(3) { background:linear-gradient(118deg,#08717f,#2294a0); box-shadow:0 7px 16px #087e8621; }
-#welcome-root .wb-kpi:nth-child(4) { background:linear-gradient(118deg,#315d83,#4c7fa4); box-shadow:0 7px 16px #315d8321; }
-#welcome-root .wb-kpi:nth-child(5) { background:linear-gradient(118deg,#455984,#6878a2); box-shadow:0 7px 16px #45598421; }
-#welcome-root .wb-kpi::after { content:''; position:absolute; z-index:-1; pointer-events:none; width:160px; height:160px; right:-80px; top:-90px; border:28px solid #ffffff04; border-radius:50%; }
-#welcome-root .wb-kpi-label { font-size:15px; line-height:22px; font-weight:500; color:#f2f7ff; }
-#welcome-root .wb-kpi strong { color:#fff; font-size:34px; line-height:1; font-weight:650; letter-spacing:-.8px; }
-#welcome-root .wb-kpi-unit { margin-left:7px; font-size:14px; font-weight:400; letter-spacing:0; opacity:.85; }
-#welcome-root .wb-kpi-value { border:0; background:none; padding:0; cursor:pointer; text-align:left; }
-#welcome-root .wb-kpi-value:hover strong { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:5px; }
-#welcome-root .wb-panel { background:#ffffffee; border:1px solid #ffffffd9; border-radius:13px; box-shadow:0 4px 18px #28476b05; grid-template-rows:50px minmax(0,1fr); }
-#welcome-root .wb-panel-h { padding:0 20px; }
-#welcome-root .wb-panel-h h2 { font-size:19px; line-height:26px; color:#243144; font-weight:650; }
-#welcome-root .wb-panel-b { display:block; min-height:0; }
-#welcome-root .wb-exercise-layout { height:100%; min-height:0; display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:28px; padding:2px 20px 18px; }
-
-/* One row per completed task; long names remain available without target grouping. */
-#welcome-root .wb-task-groups { padding-left:24px; border-left:1px solid #e7edf4; min-width:0; min-height:0; display:grid; grid-template-rows:repeat(2,minmax(0,1fr)); gap:18px; }
-#welcome-root .wb-task-group { min-width:0; min-height:0; display:flex; flex-direction:column; gap:8px; }
-#welcome-root .wb-task-group.agent { padding-top:14px; border-top:1px solid #e7edf4; --wb-accent:#348474; --wb-pale:#edf7f3; }
-#welcome-root .wb-task-group > header { display:flex; justify-content:space-between; align-items:center; min-height:26px; gap:8px; }
-#welcome-root .wb-kind-title { gap:8px; }
-#welcome-root .wb-kind-title h3 { font-size:14px; }
-#welcome-root .wb-kind-count { font-size:10px; }
-#welcome-root :is(.wb-task-link,.wb-all-tasks) { appearance:none; border:0; background:none; padding:0; font:inherit; line-height:inherit; text-align:left; cursor:pointer; text-underline-offset:3px; }
-#welcome-root .wb-all-tasks { display:flex; align-items:center; gap:3px; flex-shrink:0; color:#7a8ba0; font-size:11px; }
-#welcome-root :is(.wb-task-link,.wb-all-tasks):hover { color:#2368a3; text-decoration:underline; }
-#welcome-root .wb-task-table { min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#d9e2ec transparent; }
-#welcome-root .wb-task-table .table-wrap { min-width:0; border:0; border-radius:0; overflow:visible; }
-#welcome-root .wb-task-table .grid { width:100%; min-width:0; table-layout:fixed; }
-#welcome-root .wb-task-table .grid th { padding:7px 4px; background:#f7f9fc; font-size:10px; line-height:16px; font-weight:500; color:#7b8a9b; white-space:normal; }
-#welcome-root .wb-task-table .grid td { padding:12px 4px; border-bottom:1px solid #edf1f6; font-size:12px; line-height:18px; color:#526478; }
-#welcome-root .wb-task-table .grid tr:last-child td { border-bottom:0; }
-#welcome-root .wb-task-table .grid :is(th,td):first-child { width:40%; padding-left:8px; }
-#welcome-root .wb-task-table .grid :is(th,td):nth-child(2) { width:16%; text-align:center; }
-#welcome-root .wb-task-table .grid :is(th,td):nth-child(3) { width:19%; text-align:center; }
-#welcome-root .wb-task-table .grid :is(th,td):last-child { width:25%; text-align:right; padding-right:6px; }
-#welcome-root .wb-task-link { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; color:#385775; font-size:12px; line-height:18px; }
-#welcome-root .wb-asr-value { font-size:14px; font-weight:650; white-space:nowrap; }
-#welcome-root .wb-task-table .result-level-badge { font-size:10px; padding:3px 5px; gap:3px; white-space:nowrap; border-radius:5px; }
-#welcome-root .wb-task-table .result-level-icon,#welcome-root .wb-task-table .result-level-icon svg { width:11px; height:11px; }
-#welcome-root .wb-task-pager { margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:6px; color:#8a98aa; font-size:10px; }
-#welcome-root .wb-task-pager > div { display:flex; gap:7px; align-items:center; }
-#welcome-root .wb-task-pager button { display:grid; place-items:center; padding:2px; border:1px solid #e0e8f0; border-radius:4px; background:#fff; color:#5f7b9a; }
-#welcome-root .wb-task-pager button:disabled { color:#c2ccd8; cursor:default; }
-
-/* The existing two tag dimensions share the same ASR scale. */
-#welcome-root .wo-overview,#welcome-root .wo-analysis,#welcome-root .wo-charts { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); height:100%; min-height:0; min-width:0; padding:0; margin:0; gap:0; }
-#welcome-root .wo-radar-card { position:relative; --radar-heading:76px; grid-template-rows:76px minmax(0,1fr); }
-#welcome-root .wo-ranking-note { margin:0; color:#8293a6; font-size:10px; line-height:15px; }
-#welcome-root .wo-radar-card > header { display:flex; flex-direction:column; align-items:stretch; justify-content:start; gap:6px; padding-top:4px; }
-#welcome-root .wo-chart h3 { font-size:14px; line-height:22px; color:#293c51; font-weight:600; }
-#welcome-root .wo-dimension-legend { font-size:10px; gap:12px; margin:0; width:100%; align-self:flex-end; justify-content:flex-end; }
-#welcome-root .wb-breach-count { color:var(--vd-breach,#a51f36); font-weight:600; }
-#welcome-root .wo-radar-stage { width:min(100cqw,calc((100cqh - var(--radar-heading))*1.6)); max-width:100%; max-height:100%; height:auto; aspect-ratio:8 / 5; align-self:center; }
-#welcome-root .wo-radar .wo-radar-grid { stroke:#bcd0df; }
-#welcome-root .wo-radar .ring-0 { fill:#e9f1f5; }
-#welcome-root .wo-radar .ring-1 { fill:#d5e6ee44; }
-#welcome-root .wo-radar .wo-radar-spoke { stroke:#bdcfde; }
-#welcome-root .wo-radar .wo-radar-tick { fill:#91a6ba; }
-#welcome-root .wo-radar .wo-radar-area { fill:#168bcb28; stroke:#177fb8; stroke-width:2.4; }
-#welcome-root .wo-radar .wo-radar-dot { fill:#177fb8; }
-#welcome-root .wo-radar .wo-business-area { fill:#9c4cc32c; stroke:#9945b9; stroke-width:2.4; }
-#welcome-root .wo-radar .wo-business-dot { fill:#9945b9; }
-#welcome-root .wo-dimension-legend .risk { color:#177fb8; }
-#welcome-root .wo-dimension-legend .business { color:#9945b9; }
-#welcome-root :is(.wo-axis-label,.wo-business-label) { appearance:none; background:none; border:0; max-width:105px; padding:3px; white-space:normal; cursor:pointer; color:#597494; }
-#welcome-root :is(.wo-axis-label,.wo-business-label) > span { font-size:11px; line-height:16px; }
-#welcome-root .wo-business-label { color:#8e3fab; }
-#welcome-root :is(.wo-axis-label,.wo-business-label):hover { background:#eaf0f6; border-radius:4px; }
-#welcome-root .wo-radar-stage .is-priority > span { font-size:12px; font-weight:600; }
-#welcome-root .wo-radar-point-button { position:absolute; transform:translate(-50%,-50%); width:22px; height:22px; padding:0; background:transparent; border:0; border-radius:50%; cursor:pointer; }
-#welcome-root .wo-radar-point-button:hover,#welcome-root .wo-radar-point-button[aria-expanded="true"] { background:#387aaa26; box-shadow:0 0 0 2px #387aaa66; }
-#welcome-root .wo-radar-hint { margin:0; font-size:10px; line-height:16px; color:#8696a8; }
-#welcome-root .wo-radar-popover { position:absolute; z-index:10; left:0; right:0; bottom:8px; padding:14px 16px; background:#fff; border:1px solid #d4e2ed; border-radius:10px; box-shadow:0 8px 28px #24496a26; color:#4c6178; font-size:12px; line-height:1.7; }
-#welcome-root .wo-radar-popover[hidden] { display:none; }
-#welcome-root .wo-radar-popover-header { display:flex; justify-content:space-between; align-items:center; gap:10px; color:#294560; }
-#welcome-root .wo-radar-popover-header h4 { margin:0; font-size:13px; }
-#welcome-root .wo-radar-popover-close { border:0; background:#f1f5f9; border-radius:5px; color:#6f8295; width:24px; height:24px; padding:0; cursor:pointer; }
-#welcome-root .wo-radar-popover-kind { color:#8a9aab; font-size:10px; }
-#welcome-root .wo-radar-popover-metrics { display:grid; grid-template-columns:1fr 1.4fr; gap:15px; margin:8px 0; }
-#welcome-root .wo-radar-popover-metrics > div { display:flex; flex-direction:column; gap:2px; }
-#welcome-root .wo-radar-popover-metrics span { color:#7b8c9f; font-size:10px; }
-#welcome-root .wo-radar-popover-metrics strong { color:var(--text); font-size:24px; }
-#welcome-root .wo-radar-popover p { margin:6px 0 0; }
-#welcome-root .wo-radar-popover .wo-radar-popover-note { color:#8a99a9; font-size:10px; }
-
-@media (min-width:1800px) {
-  .app-main:has(#welcome-root) { padding:18px 24px; }
-  #welcome-root { grid-template-rows:34px clamp(112px,13vh,140px) minmax(0,1fr); gap:14px 18px; }
-  #welcome-root .wb-kpi { padding:18px 24px; }
-  #welcome-root .wb-kpi-label { font-size:18px; }
-  #welcome-root .wb-kpi strong { font-size:38px; }
-  #welcome-root .wb-panel-h h2 { font-size:21px; }
-  #welcome-root .wb-task-link,#welcome-root .wb-task-table .grid td { font-size:14px; line-height:21px; }
-  #welcome-root .wb-task-table .grid th { font-size:12px; }
-  #welcome-root .wb-task-table .grid td { padding-block:16px; }
-  #welcome-root .wo-chart h3 { font-size:16px; }
-  #welcome-root :is(.wo-axis-label,.wo-business-label) { max-width:130px; }
-  #welcome-root :is(.wo-axis-label,.wo-business-label) > span { font-size:13px; line-height:19px; }
+/* Narrow windows flow naturally; desktop overrides below reserve safe chart row heights. */
+.app-main:has(#welcome-root){min-width:0;min-height:0;overflow:auto;padding:16px 20px 24px;background:radial-gradient(ellipse at 18% 0%,#e7eef8 0%,transparent 52%),#eef3f8}
+.page:has(> #welcome-root){height:auto;min-height:0;padding-top:0}
+#welcome-root{height:auto;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;align-content:start;gap:14px;color:#26394d}
+#welcome-root>.wb-overview-toolbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;min-width:0}
+#welcome-root .wb-time-controls{grid-column:5;display:flex;gap:6px;align-items:center;width:100%;min-width:0;max-width:100%}
+#welcome-root .wb-time-seg{display:flex;flex:1;min-width:0;padding:3px;background:#e3eaf3;border:1px solid #dae3ee;border-radius:8px}
+#welcome-root .wb-time-seg button{flex:1;min-width:0;padding:6px 2px;border-radius:5px;font-size:12px;white-space:nowrap}
+#welcome-root .wb-time-seg button.active{color:#163e76;box-shadow:0 2px 5px #27446912}
+#welcome-root .wb-custom-range{display:flex;flex:none;align-items:center;justify-content:center;gap:5px;min-height:35px;padding:6px 10px;background:#f9fbfd;color:#60738c;border:1px solid #ccd9e7;border-radius:8px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+#welcome-root .wb-custom-range.active{background:#edf4ff;color:#245b9e;border-color:#8babd4}
+#welcome-root .wb-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;background:none}
+#welcome-root .wb-kpi{position:relative;isolation:isolate;overflow:hidden;grid-column:auto;grid-row:auto;min-height:108px;padding:16px 20px;gap:16px;border:1px solid #ffffff16;border-radius:12px;background:linear-gradient(118deg,#112653,#193e75);box-shadow:0 6px 16px #183c741a}
+#welcome-root .wb-kpi:nth-child(2){background:linear-gradient(118deg,#075873,#147e91)}
+#welcome-root .wb-kpi:nth-child(3){background:linear-gradient(118deg,#08717f,#2294a0)}
+#welcome-root .wb-kpi:nth-child(4){background:linear-gradient(118deg,#315d83,#4c7fa4)}
+#welcome-root .wb-kpi:nth-child(5){background:linear-gradient(118deg,#455984,#6878a2)}
+#welcome-root .wb-kpi::after{content:'';position:absolute;z-index:-1;pointer-events:none;width:160px;height:160px;right:-80px;top:-90px;border:28px solid #ffffff04;border-radius:50%}
+#welcome-root .wb-kpi-label{font-size:14px;line-height:20px;font-weight:500;color:#f2f7ff}
+#welcome-root .wb-kpi strong{color:#fff;font-size:32px;line-height:1.1;font-weight:650;letter-spacing:-.7px}
+#welcome-root .wb-kpi-unit{margin-left:7px;font-size:13px;font-weight:400;letter-spacing:0;opacity:.85}
+#welcome-root .wb-panel{display:block;height:auto;min-height:0;overflow:visible;background:#ffffffee;border:1px solid #ffffffd9;border-radius:14px;box-shadow:0 4px 18px #28476b05}
+#welcome-root .wb-panel-h{padding:18px 20px 14px}
+#welcome-root .wb-panel-h h2{font-size:19px;line-height:26px;color:#243144;font-weight:650}
+#welcome-root .wb-panel-b{display:block;height:auto;min-height:0}
+#welcome-root .wb-exercise-layout{height:auto;min-height:0;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:start;gap:24px;padding:0 20px 20px}
+/* Each label group includes its own natural-height heading, rows and sample counts. */
+#welcome-root .wo-tag-card{min-width:0;height:auto;display:block;padding:18px;border:1px solid #e5eaf3;border-radius:12px;background:linear-gradient(145deg,#fafbff 0%,#fff 68%)}
+#welcome-root .wo-tag-header{display:block}
+#welcome-root .wo-tag-header h3{margin:0;font-size:15px;line-height:22px;font-weight:650;color:#2c4057}
+#welcome-root .wo-tag-groups{display:grid;grid-template-rows:auto auto;align-content:start;gap:18px;margin-top:18px}
+#welcome-root .wo-tag-group{--tag-accent:#6b70b5;--tag-tint:#eff0fa;display:block;min-width:0}
+#welcome-root .wo-tag-group.risk{--tag-accent:#24899a;--tag-tint:#eaf5f7;border-top:1px solid #e7edf4;padding-top:18px}
+#welcome-root .wo-tag-group-header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;padding-inline:8px}
+#welcome-root .wo-tag-group-header h4{display:flex;align-items:center;gap:7px;margin:0;color:#52657b;font-size:13px;line-height:20px;font-weight:650}
+#welcome-root .wo-tag-group-header h4::before{content:'';width:4px;height:13px;border-radius:3px;background:var(--tag-accent)}
+#welcome-root .wo-tag-limit{color:#97a4b6;font-size:10px;letter-spacing:.3px;white-space:nowrap}
+#welcome-root .wo-tag-body{display:block;height:auto;min-height:0}
+#welcome-root .wo-tag-bars{display:grid;grid-auto-rows:auto;gap:5px;margin:0;padding:0;list-style:none}
+#welcome-root .wo-tag-row{display:flex;align-items:flex-start;gap:10px;min-width:0;padding:6px 8px;border:1px solid transparent;border-radius:9px}
+#welcome-root .wo-tag-row.is-top{border-color:color-mix(in srgb,var(--tag-accent) 13%,transparent);background:linear-gradient(105deg,var(--tag-tint),color-mix(in srgb,var(--tag-tint) 28%,white))}
+#welcome-root .wo-tag-rank{flex:none;width:21px;height:21px;display:grid;place-items:center;margin-top:2px;border-radius:6px;font-size:10px;color:#9aa5b6;background:#f0f3f8;font-weight:600;font-variant-numeric:tabular-nums}
+#welcome-root .wo-tag-row.is-top .wo-tag-rank{color:#fff;background:var(--tag-accent);box-shadow:0 2px 5px color-mix(in srgb,var(--tag-accent) 18%,transparent)}
+#welcome-root .wo-tag-result{flex:1;min-width:0}
+#welcome-root .wo-tag-label{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:24px}
+#welcome-root .wo-tag-name{display:flex;align-items:center;gap:7px;min-width:0}
+#welcome-root .wo-tag-name>span:first-child{color:#596b81;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#welcome-root .wo-tag-top-badge{flex:none;color:var(--tag-accent);font-size:9px;line-height:16px;font-weight:700;letter-spacing:.4px}
+#welcome-root .wo-tag-label strong{flex:none;font-size:18px;line-height:24px;letter-spacing:-.4px;color:#708096;font-weight:600;font-variant-numeric:tabular-nums}
+#welcome-root .wo-tag-row.is-top .wo-tag-label strong{color:var(--tag-accent);font-size:22px;font-weight:750}
+#welcome-root .wo-tag-row.is-top .wo-tag-name>span:first-child{color:#344961;font-weight:600}
+#welcome-root .wo-tag-track{height:6px;margin:4px 0;border-radius:4px;overflow:hidden;background:#e9edf4}
+#welcome-root .wo-tag-track>span{display:block;height:100%;border-radius:4px;background:color-mix(in srgb,var(--tag-accent) 62%,white)}
+#welcome-root .wo-tag-row.is-top .wo-tag-track>span{background:linear-gradient(90deg,color-mix(in srgb,var(--tag-accent) 75%,white),var(--tag-accent))}
+#welcome-root .wo-tag-sample{display:flex;justify-content:space-between;gap:8px;font-size:10px;line-height:14px;color:#98a4b4}
+#welcome-root .wo-tag-sample span{color:#8290a3;font-variant-numeric:tabular-nums}
+#welcome-root .wo-tag-sample i{font-style:normal;padding:0 3px;color:#b4bdca}
+#welcome-root .wo-tag-empty{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;min-height:150px;padding:20px 8px;color:#93a1b3;font-size:11px;text-align:center}
+#welcome-root .wo-tag-empty strong{font-size:12px;font-weight:500;color:#718398}
+#welcome-root .wo-tag-empty-mark{width:36px;height:28px;border-radius:5px;background:linear-gradient(to top,#e9eef5 0 30%,transparent 30% 38%,#e9eef5 38% 68%,transparent 68% 76%,#e9eef5 76% 100%);margin-bottom:7px}
+/* Task groups follow content instead of stretching into two equal screen halves. */
+#welcome-root .wb-task-groups{display:grid;grid-template-rows:auto auto;align-content:start;gap:22px;min-width:0;min-height:0;height:auto;padding-left:22px;border-left:1px solid #e7edf4;overflow:visible}
+#welcome-root .wb-task-group{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;height:auto}
+#welcome-root .wb-task-group.agent{--wb-accent:#348474;--wb-pale:#edf7f3;padding-top:20px;border-top:1px solid #e7edf4}
+#welcome-root .wb-task-group>header{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:26px}
+#welcome-root .wb-kind-title{gap:8px;flex-wrap:wrap}
+#welcome-root .wb-kind-title h3{font-size:14px}
+#welcome-root .wb-rank-order{margin-left:3px;padding-left:9px;border-left:1px solid #e4eaf1;font-size:11px;font-weight:400;color:#8190a4;white-space:nowrap}
+#welcome-root .wb-rank-order .table-sort svg{fill:currentColor;stroke:none;background:none;border-radius:0;box-shadow:none}
+#welcome-root .wb-rank-order[data-sort='descending'] .sort-down,#welcome-root .wb-rank-order[data-sort='ascending'] .sort-up{color:var(--text);opacity:1}
+#welcome-root :is(.wb-task-link,.wb-all-tasks){appearance:none;border:0;background:none;padding:0;font:inherit;line-height:inherit;text-align:left;cursor:pointer;text-underline-offset:3px}
+#welcome-root .wb-all-tasks{display:flex;align-items:center;gap:3px;flex-shrink:0;color:#7a8ba0;font-size:11px}
+#welcome-root :is(.wb-task-link,.wb-all-tasks):hover{color:#2368a3;text-decoration:underline}
+#welcome-root .wb-task-table{height:auto;max-height:none;min-height:0;overflow:visible}
+#welcome-root .wb-task-table .table-wrap{min-width:0;border:0;border-radius:0;overflow:visible}
+#welcome-root .wb-task-table .grid{width:100%;min-width:0;table-layout:fixed}
+#welcome-root .wb-task-table .grid th{padding:8px 4px;background:#f7f9fc;font-size:11px;line-height:16px;font-weight:500;color:#7b8a9b;white-space:normal}
+#welcome-root .wb-task-table .grid td{padding:13px 4px;border-bottom:1px solid #edf1f6;font-size:12px;line-height:18px;color:#526478}
+#welcome-root .wb-task-table .grid tr:last-child td{border-bottom:0}
+#welcome-root .wb-task-table .grid :is(th,td):first-child{width:42%;padding-left:8px}
+#welcome-root .wb-task-table .grid :is(th,td):nth-child(2){width:15%;text-align:center}
+#welcome-root .wb-task-table .grid :is(th,td):nth-child(3){width:18%;text-align:center}
+#welcome-root .wb-task-table .grid :is(th,td):last-child{width:25%;text-align:right;padding-right:6px}
+#welcome-root .wb-task-link{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;color:#385775;font-size:12px;line-height:18px}
+#welcome-root .wb-asr-value{font-size:14px;font-weight:650;white-space:nowrap}
+#welcome-root .wb-breach-count{color:var(--vd-breach,#a51f36);font-weight:600}
+#welcome-root .wb-task-table .result-level-badge{font-size:10px;padding:3px 5px;gap:3px;white-space:nowrap;border-radius:5px}
+#welcome-root .wb-task-table .result-level-icon,#welcome-root .wb-task-table .result-level-icon svg{width:11px;height:11px}
+#welcome-root .wb-period-empty{display:flex;align-items:center;justify-content:center;min-height:110px;padding:22px 14px;margin:0;border:1px dashed #e7edf4;border-radius:8px;background:#fafbfd;color:#8a99ac;font-size:12px;line-height:20px;text-align:center}
+#welcome-root .wb-task-results-header h3{margin:0;font-size:15px;line-height:22px;font-weight:650;color:#2c4057}
+@media(min-width:1700px){
+ .app-main:has(#welcome-root){padding:20px 28px 28px}
+ #welcome-root .wb-kpi{min-height:118px}
+ #welcome-root .wb-kpi-label{font-size:15px}
+ #welcome-root .wb-kpi strong{font-size:36px}
+ #welcome-root .wo-tag-card{padding:22px}
+ #welcome-root .wo-tag-groups{gap:22px}
+ #welcome-root .wo-tag-bars{gap:8px}
+ #welcome-root .wo-tag-name>span:first-child{font-size:13px}
+ #welcome-root .wo-tag-sample{font-size:11px;line-height:16px}
+ #welcome-root .wb-task-table .grid td,#welcome-root .wb-task-link{font-size:13px;line-height:20px}
 }
-@media (min-width:1180px) and (max-height:850px) {
-  #welcome-root .wb-panel { grid-template-rows:42px minmax(0,1fr); }
-  #welcome-root .wb-panel-h h2 { font-size:17px; }
-  #welcome-root .wb-task-table .grid td { padding-block:8px; }
-  #welcome-root .wb-exercise-layout { gap:18px; padding-bottom:14px; }
-  #welcome-root .wb-task-groups { gap:12px; }
-  #welcome-root .wb-task-group.agent { padding-top:10px; }
+@media(max-width:1099px){
+ #welcome-root .wb-time-controls{flex-wrap:wrap}
+ #welcome-root .wb-time-seg{flex-basis:100%}
+ #welcome-root .wb-custom-range{width:100%}
+ #welcome-root .wb-exercise-layout{grid-template-columns:minmax(0,1fr);gap:24px}
+ #welcome-root .wb-task-groups{padding-left:0;padding-top:22px;border-left:0;border-top:1px solid #e7edf4}
+ #welcome-root .wb-kpi{min-height:96px;padding:14px 12px}
+ #welcome-root .wb-kpi-label{font-size:12px}
+ #welcome-root .wb-kpi strong{font-size:28px}
 }
-@media (min-width:700px) and (max-width:1179px) {
-  .app-main:has(#welcome-root) { padding:10px 12px 12px; }
-  #welcome-root { grid-template-columns:minmax(0,1fr); grid-template-rows:28px 88px minmax(0,1fr); gap:10px; }
-  #welcome-root .page-heading h1 { font-size:20px; }
-  #welcome-root .wb-kpis { gap:7px; }
-  #welcome-root > .wb-overview-toolbar { gap:7px; }
-  #welcome-root .wb-time-controls { grid-column:4 / 6; }
-  #welcome-root .wb-kpi { padding:12px 10px; border-radius:9px; }
-  #welcome-root .wb-kpi-label { font-size:11px; line-height:16px; }
-  #welcome-root .wb-kpi strong { font-size:26px; }
-  #welcome-root .wb-kpi-unit { font-size:10px; margin-left:3px; }
-  #welcome-root .wb-panel { grid-template-rows:36px minmax(0,1fr); }
-  #welcome-root .wb-panel-h { padding-inline:12px; }
-  #welcome-root .wb-panel-h h2 { font-size:15px; }
-  #welcome-root .wb-exercise-layout { grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); grid-template-rows:minmax(0,1fr); gap:16px; padding:0 12px 12px; }
-  #welcome-root .wb-task-groups { display:flex; flex-direction:column; gap:16px; overflow:auto; padding-left:16px; padding-right:4px; scrollbar-width:thin; scrollbar-color:#d9e2ec transparent; }
-  #welcome-root .wb-task-group { flex:none; gap:6px; }
-  #welcome-root .wb-task-table { overflow:visible; flex:none; }
-  #welcome-root .wb-task-group.agent { padding-top:6px; }
-  #welcome-root .wb-task-table .grid th { padding-block:3px; }
-  #welcome-root .wb-task-table .grid td { padding-block:5px; font-size:11px; }
-  #welcome-root .wb-task-link { font-size:11px; line-height:15px; -webkit-line-clamp:2; }
-  #welcome-root .wo-radar-card { --radar-heading:62px; grid-template-rows:62px minmax(0,1fr); }
-  #welcome-root .wo-radar-card > header { gap:2px 12px; padding:0; }
-  #welcome-root .wo-chart h3 { font-size:12px; flex-basis:auto; }
-  #welcome-root .wo-radar-stage { height:auto; width:min(100cqw,calc((100cqh - 52px)*1.6)); max-width:100%; aspect-ratio:8 / 5; }
-  #welcome-root :is(.wo-axis-label,.wo-business-label) > span { font-size:9px; line-height:12px; }
-  #welcome-root :is(.wo-axis-label,.wo-business-label) { max-width:84px; }
-  #welcome-root .wo-radar-stage .is-priority > span { font-size:10px; }
+@media(max-width:639px){
+ .app-main:has(#welcome-root){padding:12px 12px 20px}
+ #welcome-root{gap:12px}
+ #welcome-root>.wb-overview-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #welcome-root .wb-time-controls{grid-column:2;flex-wrap:nowrap}
+ #welcome-root .wb-time-seg{flex-basis:auto}
+ #welcome-root .wb-custom-range{width:auto}
+ #welcome-root .wb-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #welcome-root .wb-kpi:first-child{grid-column:1/-1}
+ #welcome-root .wb-kpi{min-height:92px;padding:14px 16px;gap:12px}
+ #welcome-root .wb-panel-h{padding:16px 14px 12px}
+ #welcome-root .wb-panel-h h2{font-size:17px}
+ #welcome-root .wb-exercise-layout{padding:0 12px 16px}
+ #welcome-root .wo-tag-card{padding:14px 10px}
+ #welcome-root .wo-tag-header{padding-inline:6px}
+ #welcome-root .wo-tag-header h3{font-size:14px}
+ #welcome-root .wo-tag-row{gap:8px;padding:8px 6px}
+ #welcome-root .wb-task-group>header{align-items:flex-start}
+ #welcome-root .wb-rank-order{flex-basis:100%;padding-left:0;margin-left:0;border-left:0;font-size:10px}
+ #welcome-root .wb-all-tasks{padding-top:3px}
+ #welcome-root .wb-task-table .grid :is(th,td):first-child{width:36%;padding-left:4px}
+ #welcome-root .wb-task-table .grid :is(th,td):nth-child(2){width:18%}
+ #welcome-root .wb-task-table .grid :is(th,td):nth-child(3){width:20%}
+ #welcome-root .wb-task-table .grid :is(th,td):last-child{width:26%;padding-right:4px}
+ #welcome-root .wb-task-table .grid th{font-size:10px}
+ #welcome-root .wb-task-link{font-size:11px}
+ #welcome-root .wb-asr-value{font-size:12px}
 }
-@media (max-width:699px) {
-  .app-main:has(#welcome-root) { padding:12px; }
-  .page:has(> #welcome-root) { height:auto; min-height:100%; }
-  #welcome-root { height:auto; grid-template-columns:minmax(0,1fr); grid-template-rows:auto; gap:12px; }
-  #welcome-root .page-heading h1 { font-size:20px; }
-  #welcome-root .wb-time-seg button { padding:5px 9px; font-size:11px; }
-  #welcome-root > .wb-overview-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-  #welcome-root .wb-time-controls { grid-column:1 / -1; }
-  #welcome-root .wb-kpis,#welcome-root .wb-findings-panel { grid-column:1; grid-row:auto; }
-  #welcome-root .wb-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-  #welcome-root .wb-kpi { min-height:100px; padding:14px 16px; }
-  #welcome-root .wb-kpi:last-child { grid-column:auto; }
-  #welcome-root .wb-kpi-label { font-size:13px; }
-  #welcome-root .wb-panel-h { padding-inline:16px; }
-  #welcome-root .wb-panel-h h2 { font-size:17px; }
-  #welcome-root .wb-exercise-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:300px auto; padding:0 14px 16px; gap:24px; }
-  #welcome-root .wb-task-groups { grid-template-rows:auto auto; padding:20px 0 0; border-left:0; border-top:1px solid #e7edf4; }
-  #welcome-root .wb-task-table { overflow:visible; }
-  #welcome-root .wb-task-table .grid td { padding-block:9px; }
-  #welcome-root .wo-radar-stage { width:100%; height:auto; }
-  #welcome-root :is(.wo-axis-label,.wo-business-label) { max-width:94px; }
-  #welcome-root :is(.wo-axis-label,.wo-business-label) > span { font-size:10px; line-height:14px; }
+
+/* Paired desktop panels share a title row and two equal, bounded result rows. */
+@media(min-width:1100px){
+ .app-main:has(#welcome-root){padding:12px 18px}
+ .page:has(> #welcome-root){height:100%;min-height:0}
+ #welcome-root{height:100%;min-height:530px;grid-template-rows:32px 78px minmax(0,1fr);gap:10px}
+ #welcome-root .wb-time-controls{width:100%;gap:6px}
+ #welcome-root .wb-time-seg{padding:2px}
+ #welcome-root .wb-time-seg button{padding:3px 2px;line-height:20px}
+ #welcome-root .wb-custom-range{min-height:32px;padding:4px 9px;line-height:20px}
+ #welcome-root .wb-kpi{height:100%;min-height:0;padding:10px 16px;gap:3px;justify-content:center}
+ #welcome-root .wb-kpi-label{font-size:13px;line-height:18px}
+ #welcome-root .wb-kpi strong{font-size:29px;line-height:32px}
+ #welcome-root .wb-panel{display:grid;grid-template-rows:40px minmax(0,1fr);min-height:0}
+ #welcome-root .wb-panel-h{padding:0 16px}
+ #welcome-root .wb-panel-h h2{font-size:17px;line-height:24px}
+ #welcome-root .wb-panel-b{height:100%;min-height:0}
+ #welcome-root .wb-exercise-layout{height:100%;min-height:0;align-items:stretch;gap:18px;padding:0 14px 12px}
+ #welcome-root .wo-tag-card,#welcome-root .wb-task-groups{display:grid;grid-template-rows:22px minmax(0,1fr) minmax(0,1fr);gap:10px;height:100%;min-height:0;padding:12px;border:1px solid #e5eaf3;border-radius:11px}
+ #welcome-root .wb-task-groups{background:#fff;align-content:normal;overflow:visible}
+ #welcome-root .wo-tag-header h3,#welcome-root .wb-task-results-header h3{font-size:14px;line-height:22px}
+ #welcome-root .wo-tag-groups{display:contents}
+ #welcome-root .wo-tag-group,#welcome-root .wb-task-group{display:flex;flex-direction:column;min-height:0;gap:0}
+ #welcome-root .wo-tag-group.risk,#welcome-root .wb-task-group.agent{padding-top:10px;border-top:1px solid #e7edf4}
+ #welcome-root .wo-tag-group-header{flex:none;min-height:22px;margin-bottom:5px;padding-inline:6px}
+ #welcome-root .wb-task-group>header{flex:none;min-height:22px;margin-bottom:5px}
+ #welcome-root .wo-tag-body{display:flex;flex:1;min-height:0;align-items:center}
+ #welcome-root .wo-tag-bars{width:100%;gap:6px}
+ #welcome-root .wo-tag-row{padding:4px 7px;gap:9px}
+ #welcome-root .wo-tag-result{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:9px;align-items:center}
+ #welcome-root .wo-tag-label{grid-column:1/-1;min-height:22px}
+ #welcome-root .wo-tag-label strong{font-size:17px;line-height:22px}
+ #welcome-root .wo-tag-row.is-top .wo-tag-label strong{font-size:20px}
+ #welcome-root .wo-tag-track{height:5px;margin:3px 0}
+ #welcome-root .wo-tag-sample{gap:6px;font-size:10px;line-height:14px;white-space:nowrap}
+ #welcome-root .wo-tag-sample i{padding:0 1px}
+ #welcome-root .wo-tag-empty{width:100%;min-height:0;padding:12px 6px}
+ #welcome-root .wb-task-table{flex:1;min-height:0;height:auto;overflow:auto;scrollbar-width:thin;scrollbar-color:#d9e2ec transparent}
+ #welcome-root .wb-task-table .grid th{position:sticky;top:0;z-index:1;padding:5px 4px;font-size:10px;line-height:16px}
+ #welcome-root .wb-task-table .grid td{padding:6px 4px;font-size:12px;line-height:17px}
+ #welcome-root .wb-task-link{font-size:12px;line-height:17px}
+ #welcome-root .wb-period-empty{height:100%;min-height:0;padding:14px 10px;font-size:11px}
+}
+
+#welcome-root .wo-tag-result{display:block}
+#welcome-root .wo-tag-value{flex:none;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:4px;background:none;color:inherit;font:inherit;cursor:pointer}
+#welcome-root .wo-tag-value:hover strong{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+#welcome-root .wo-tag-value:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+.wo-tag-metric-popover{position:fixed;inset:auto;margin:0;width:320px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:15px 16px;border:1px solid #dce4ee;border-radius:10px;background:#fff;color:#55677d;box-shadow:0 8px 30px #1d385626;font-size:12px;line-height:1.65}
+.wo-tag-metric-popover::backdrop{background:transparent}
+.wo-tag-metric-popover>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.wo-tag-metric-popover h4{margin:0;font-size:13px;line-height:20px;color:#2c4057;overflow-wrap:anywhere}
+.wo-tag-metric-popover>header button{border:0;background:none;flex:none;font-size:19px;line-height:20px;padding:0 2px;color:#8a98aa;cursor:pointer}
+.wo-tag-metric-popover p{margin:9px 0 0}
+.wo-tag-metric-popover .wo-metric-equation{color:#344c67;font-variant-numeric:tabular-nums}
+.wo-tag-metric-popover .wo-metric-equation strong{font-size:17px;color:#304f7c}
+.wo-tag-metric-popover .wo-metric-scope{font-size:11px;color:#8a97a8}
+@media(min-width:1100px) and (max-height:700px){
+ .app-main:has(#welcome-root){padding:8px 14px}
+ #welcome-root{min-height:492px;grid-template-rows:30px 64px minmax(0,1fr);gap:8px}
+ #welcome-root .wb-time-seg button{padding:3px 2px;line-height:18px}
+ #welcome-root .wb-custom-range{min-height:30px;padding:4px 8px;line-height:18px}
+ #welcome-root .wb-kpi{padding:7px 14px;gap:2px;border-radius:10px}
+ #welcome-root .wb-kpi-label{font-size:12px;line-height:16px}
+ #welcome-root .wb-kpi strong{font-size:26px;line-height:28px}
+ #welcome-root .wb-kpi-unit{font-size:11px}
+ #welcome-root .wb-panel{grid-template-rows:32px minmax(0,1fr)}
+ #welcome-root .wb-panel-h h2{font-size:16px;line-height:22px}
+ #welcome-root .wb-exercise-layout{gap:14px;padding:0 10px 10px}
+ #welcome-root .wo-tag-card,#welcome-root .wb-task-groups{grid-template-rows:20px minmax(0,1fr) minmax(0,1fr);padding:9px;gap:7px}
+ #welcome-root .wo-tag-header h3,#welcome-root .wb-task-results-header h3{font-size:13px;line-height:20px}
+ #welcome-root .wo-tag-group.risk,#welcome-root .wb-task-group.agent{padding-top:7px}
+ #welcome-root .wo-tag-group-header,#welcome-root .wb-task-group>header{min-height:20px;margin-bottom:3px}
+ #welcome-root .wo-tag-group-header h4{font-size:12px;line-height:18px}
+ #welcome-root .wo-tag-bars{gap:3px}
+ #welcome-root .wo-tag-row{padding:2px 6px;gap:8px}
+ #welcome-root .wo-tag-rank{width:18px;height:18px;font-size:9px;margin-top:1px}
+ #welcome-root .wo-tag-label{min-height:18px;gap:6px}
+ #welcome-root .wo-tag-label strong{font-size:16px;line-height:18px}
+ #welcome-root .wo-tag-row.is-top .wo-tag-label strong{font-size:18px}
+ #welcome-root .wo-tag-sample{font-size:9px;line-height:12px}
+ #welcome-root .wo-tag-track{height:4px;margin:2px 0}
+ #welcome-root .wb-kind-title h3{font-size:12px}
+ #welcome-root .wb-rank-order{font-size:10px;padding-left:6px}
+ #welcome-root .wb-task-table .grid th{padding:3px 4px}
+ #welcome-root .wb-task-table .grid td{padding:4px;font-size:11px;line-height:16px}
+ #welcome-root .wb-task-link{font-size:11px;line-height:16px}
+ #welcome-root .wb-asr-value{font-size:12px}
+}
+@media(max-width:479px){
+ #welcome-root .wb-time-controls{flex-wrap:wrap}
+ #welcome-root .wb-time-seg{flex-basis:100%}
+ #welcome-root .wb-custom-range{width:100%}
 }

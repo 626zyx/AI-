@@ -33,7 +33,7 @@
 .wb-result-count{color:#6b7f96;font-size:11px;white-space:nowrap}
 .wb-kind-title{display:flex;align-items:center;gap:8px;color:var(--wb-accent,#496f9c);min-width:0}
 .wb-kind-title h3{margin:0;font-size:14px;font-weight:650;color:#304963;white-space:nowrap}
-.wb-kind-title svg{flex:none;background:var(--wb-pale,#edf3fb);border-radius:4px;box-shadow:0 0 0 3px var(--wb-pale,#edf3fb)}
+.wb-kind-title > svg{flex:none;background:var(--wb-pale,#edf3fb);border-radius:4px;box-shadow:0 0 0 3px var(--wb-pale,#edf3fb)}
 .wb svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .wb .link-btn{color:#3a659a}
 .wb button:focus-visible{outline:2px solid #5887c9;outline-offset:2px}

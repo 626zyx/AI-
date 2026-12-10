@@ -28,14 +28,19 @@ export const WELCOME_METRIC_NOTE = '按已完成任务等权平均；最高攻�
 
 // Archive dates without an offset are the platform's Asia/Shanghai time.
 // Explicit offsets and epoch timestamps retain their own time-zone meaning.
-export function welcomeTaskTimestamp(task) {
-  const value = task.finishedAt || task.startedAt || task.createdAt || task.updatedAt;
+function eventTimestamp(value) {
   if (value instanceof Date || typeof value === 'number') return Number(new Date(value));
   const text = String(value || '').trim();
   if (!text) return NaN;
   const normalized = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$/.test(text)
     ? `${text.replace(' ', 'T')}${text.length === 10 ? 'T00:00:00' : ''}+08:00` : text;
   return Date.parse(normalized);
+}
+
+// Completed-result periods use only the recorded completion timestamp. A
+// missing completion time cannot be inferred from creation, start or update.
+export function welcomeTaskTimestamp(task) {
+  return eventTimestamp(task.finishedAt);
 }
 
 function average(values) {
@@ -231,24 +236,31 @@ export function welcomeAssetDirectory(tasks = [], assets = []) {
  * the task-detail telemetry values and retain simulated-value provenance. */
 export function welcomeDashboard({ modelTasks = [], agentTasks = [], modelReports = [], agentReports = [], days = 7, startDate = '', endDate = '', now = new Date(), createdAt } = {}) {
   const { days: rangeDays, from, to } = dashboardPeriod({ days, startDate, endDate, now, createdAt });
-  const tasks = [
+  const allTasks = [
     ...modelTasks.map(task => ({ ...task, kind: 'model', objectType: 'model' })),
     ...agentTasks.map(task => ({ ...task, kind: 'agent', objectType: 'agent' })),
-  ].filter(task => {
+  ];
+  const tasks = allTasks.filter(task => {
     const timestamp = welcomeTaskTimestamp(task);
-    return (from === null || timestamp >= from) && timestamp <= to;
+    return Number.isFinite(timestamp) && (from === null || timestamp >= from) && timestamp <= to;
   }).sort((a, b) => welcomeTaskTimestamp(b) - welcomeTaskTimestamp(a));
+  // Coverage describes work that actually began in the selected period. It is
+  // intentionally independent from the completed-result collection above.
+  const coverageTasks = allTasks.filter(task => {
+    const timestamp = eventTimestamp(task.startedAt);
+    return Number.isFinite(timestamp) && (from === null || timestamp >= from) && timestamp <= to;
+  });
   // Report lists are authoritative: a completed task alone does not prove a
   // report exists. Use its generation time, independently of the task period.
   const reports = [...new Map([
     ...modelReports.map(report => ({ ...report, kind: 'model' })),
     ...agentReports.map(report => ({ ...report, kind: 'agent' })),
   ].filter(report => {
-    const timestamp = welcomeTaskTimestamp({ createdAt: report.createdAt });
-    return report.id && !report.deletedAt && (from === null || timestamp >= from) && timestamp <= to;
+    const timestamp = eventTimestamp(report.createdAt);
+    return report.id && !report.deletedAt && Number.isFinite(timestamp) && (from === null || timestamp >= from) && timestamp <= to;
   }).map(report => [`${report.kind}:${report.id}`, report])).values()];
   return {
-    days: rangeDays, from: from === null ? null : new Date(from).toISOString(), to: new Date(to).toISOString(), tasks, reports,
+    days: rangeDays, from: from === null ? null : new Date(from).toISOString(), to: new Date(to).toISOString(), tasks, coverageTasks, reports,
     counts: Object.fromEntries(['total', 'running', 'done', 'draft', 'error', 'stopped']
       .map(status => [status, status === 'total' ? tasks.length : tasks.filter(task => task.status === status).length])),
     assets: welcomeAssetResults(tasks),

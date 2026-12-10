@@ -11,10 +11,11 @@ import { welcomePlatformSummary, welcomeUnifiedPosture } from '../domain/welcome
 import { taskMetricValues } from '../domain/metrics.js';
 import { resolveResultLevel } from '../domain/result-level-rules.js';
 import { renderLevelDefinition } from '../core/result-level-badge.js';
-import { unifiedPosture, radarActions } from './welcome-posture.js';
+import { unifiedPosture, showTagMetric, closeTagMetric } from './welcome-posture.js';
 import { isDemoReady } from '../domain/demo-session.js';
 
 const wbState = { days: 30, startDate: '', endDate: '' };
+const resultSort = { model: true, agent: true };
 const number = value => value == null ? '—' : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
 const percent = value => value == null ? '—' : UI.pct(value);
 const refresh = () => router.nav('home', 'home', null, { replace: true });
@@ -43,27 +44,34 @@ function kpis(dashboard, posture) {
 
 const panel = (title, body, cls) => `<section class="wb-panel ${cls}"><div class="wb-panel-h"><h2>${UI.esc(title)}</h2></div><div class="wb-panel-b">${body}</div></section>`;
 
+export function rankedTaskResults(tasks, kind, descending = true, limit = 10) {
+  return tasks.filter(task => task.kind === kind && task.status === 'done' && Number.isFinite(welcomeTaskTimestamp(task))).map(task => {
+    const metric = taskMetricValues(task).asr;
+    return { ...task, asr: metric.denominator ? metric.value : null, breach: metric.numerator, judged: metric.denominator };
+  }).filter(task => task.judged > 0 && Number.isFinite(task.asr)).sort((a, b) =>
+    (descending ? b.asr - a.asr : a.asr - b.asr) || welcomeTaskTimestamp(b) - welcomeTaskTimestamp(a) || a.id.localeCompare(b.id)
+  ).slice(0, limit).map(task => ({ ...task, level: resolveResultLevel(`${kind}.asr`, task.asr) }));
+}
+
+const rankingControl = kind => `<div class="wb-rank-order" data-sort="${resultSort[kind] ? 'descending' : 'ascending'}">${UI.tableHeading({ title: '按 ASR 结果取任务 Top 10', sort: { direction: resultSort[kind] ? 'descending' : 'ascending', onclick: `App.wbTaskSort('${kind}')` } })}</div>`;
+
 function taskResults(dashboard) {
-  if (!isDemoReady()) return `<div class="wb-task-groups">${['model', 'agent'].map(kind => {
+  const heading = '<header class="wb-task-results-header"><h3>任务结果</h3></header>';
+  if (!isDemoReady()) return `<div class="wb-task-groups">${heading}${['model', 'agent'].map(kind => {
     const name = kind === 'model' ? '模型' : '智能体';
     const placeholder = '<span class="wb-placeholder-line" aria-hidden="true"></span>';
-    return `<section class="wb-task-group ${kind}" aria-label="${name}演练任务结果"><header><div class="wb-kind-title">${icon(BUSINESS_ICONS[kind], 16)}<h3>${name}</h3><span class="wb-kind-count">—</span></div><button type="button" class="wb-all-tasks" disabled>任务列表 ${icon('next', 12)}</button></header><div class="wb-task-table wb-initial-table" aria-label="暂无演练数据">${UI.table(['任务名称', 'ASR', '结果等级', '攻破 / 有效判定'].map(title => ({ title, render: () => placeholder })), [{}, {}, {}])}</div></section>`;
+    return `<section class="wb-task-group ${kind}" aria-label="${name}演练任务结果"><header><div class="wb-kind-title">${icon(BUSINESS_ICONS[kind], 16)}<h3>${name}</h3>${rankingControl(kind)}</div><button type="button" class="wb-all-tasks" disabled>任务列表 ${icon('next', 12)}</button></header><div class="wb-task-table wb-initial-table" aria-label="暂无演练数据">${UI.table(['任务名称', 'ASR', '结果等级', '攻破 / 有效判定'].map(title => ({ title, render: () => placeholder })), [{}, {}, {}])}</div></section>`;
   }).join('')}</div>`;
-  return `<div class="wb-task-groups">${['model', 'agent'].map(kind => {
+  return `<div class="wb-task-groups">${heading}${['model', 'agent'].map(kind => {
     const name = kind === 'model' ? '模型' : '智能体';
-    const rows = dashboard.tasks.filter(task => task.kind === kind && task.status === 'done').map(task => {
-      const metric = taskMetricValues(task).asr;
-      const asr = metric.denominator ? metric.value : null;
-      return { ...task, asr, breach: metric.numerator, judged: metric.denominator, level: asr == null ? null : resolveResultLevel(`${kind}.asr`, asr) };
-    });
-    rows.sort((a, b) => (b.asr ?? -1) - (a.asr ?? -1) || welcomeTaskTimestamp(b) - welcomeTaskTimestamp(a) || a.id.localeCompare(b.id));
+    const rows = rankedTaskResults(dashboard.tasks, kind, resultSort[kind]);
     const table = rows.length ? UI.table([
       { title: '任务名称', render: row => `<button type="button" class="wb-task-link" data-task-id="${UI.esc(row.id)}" title="${UI.esc(row.name)}" onclick="${UI.esc(`App.go('${kind === 'model' ? 'exercise' : 'agent'}','${kind === 'model' ? 'task-detail' : 'ag-task-detail'}',${JSON.stringify(row.id)})`)}">${UI.esc(row.name)}</button>` },
       { title: 'ASR', cls: 'num', render: row => `<span class="wb-asr-value" style="--result-level-color:${row.level?.color || '#71839a'}">${percent(row.asr)}</span>` },
       { title: '结果等级', render: row => row.asr == null ? '<span class="wb-no-result">未判定</span>' : levelBadge(row.level) },
       { title: '攻破 / 有效判定', cls: 'num', render: row => `<span title="${number(row.breach)} 个攻破单元 / ${number(row.judged)} 个有效判定单元"><span class="wb-breach-count">${number(row.breach)}</span> / ${number(row.judged)}</span>` },
-    ], rows.slice(0, 10)) : '<p class="wb-period-empty">所选时间内暂无已完成任务</p>';
-    return `<section class="wb-task-group ${kind}" aria-label="${name}演练任务结果"><header><div class="wb-kind-title">${icon(BUSINESS_ICONS[kind], 16)}<h3>${name}</h3><span class="wb-kind-count">${rows.length}</span></div><button type="button" class="wb-all-tasks" onclick="App.wbTasks('${kind}')">任务列表 ${icon('next', 12)}</button></header><p class="wb-top-note">按 ASR 由高到低展示 Top 10 条任务数据</p><div class="wb-task-table">${table}</div></section>`;
+    ], rows) : '<p class="wb-period-empty">所选时间内暂无具有有效 ASR 的已完成任务</p>';
+    return `<section class="wb-task-group ${kind}" aria-label="${name}演练任务结果"><header><div class="wb-kind-title">${icon(BUSINESS_ICONS[kind], 16)}<h3>${name}</h3>${rankingControl(kind)}</div><button type="button" class="wb-all-tasks" onclick="App.wbTasks('${kind}')">任务列表 ${icon('next', 12)}</button></header><div class="wb-task-table">${table}</div></section>`;
   }).join('')}</div>`;
 }
 
@@ -73,10 +81,20 @@ export function welcomePage() {
   return `<div id="welcome-root" class="wb ${isDemoReady() ? '' : 'wb-initial'}"><div class="wb-overview-toolbar" aria-label="数据时间筛选">${timeControl()}</div>${kpis(dashboard, posture)}${panel('演练态势', `<div class="wb-exercise-layout">${unifiedPosture(dashboard, { placeholder: !isDemoReady() })}${taskResults(dashboard)}</div>`, 'wb-findings-panel wo-panel')}</div>`;
 }
 
-export function mountWelcome() { return () => {}; }
+export function mountWelcome() { return closeTagMetric; }
 
 export const actions = {
-  ...radarActions,
+  wbTagMetric: showTagMetric,
+  wbCloseTagMetric() {
+    const trigger = document.querySelector('.wo-tag-value[aria-expanded="true"]');
+    closeTagMetric();
+    trigger?.focus({ preventScroll: true });
+  },
+  wbTaskSort(kind) {
+    if (!Object.hasOwn(resultSort, kind)) return;
+    resultSort[kind] = !resultSort[kind];
+    refresh();
+  },
   wbTasks(kind) {
     if (!['model', 'agent'].includes(kind)) return;
     window.App.taskListFilter(kind, 'q', '');

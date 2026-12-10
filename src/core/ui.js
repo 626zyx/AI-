@@ -93,7 +93,7 @@ export function filters({ search = null, selects = [], extra = '', right = '' } 
 
 /* ---------------------------------------------------------------- 表格 */
 /* 排序状态和数据仍由页面负责；列声明 sort 后只在对应表头添加统一入口。 */
-function tableHeading(column) {
+export function tableHeading(column) {
   const title = column.raw ? column.title : esc(column.title);
   if (!column.sort) return title;
   const { direction, onclick } = column.sort;

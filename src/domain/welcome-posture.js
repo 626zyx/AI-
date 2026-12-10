@@ -180,6 +180,31 @@ function classificationCoverage(records, dimension) {
   return { total: new Set([...keys.model, ...keys.agent]).size, model: keys.model.size, agent: keys.agent.size };
 }
 
+function coverageRecords(dashboard, fallback) {
+  // Callers with no period collection retain their explicit legacy result set;
+  // the homepage always supplies coverageTasks filtered by the start timestamp.
+  if (!Array.isArray(dashboard?.coverageTasks)) return fallback;
+  const tasks = new Map();
+  dashboard.coverageTasks.forEach((task, index) => {
+    const kind = task.kind || task.objectType || 'model';
+    const key = identity(kind, 'task', task.id || `coverage-task-${index}`);
+    if (!tasks.has(key)) tasks.set(key, { ...task, kind });
+  });
+  return [...tasks.values()].flatMap(task => {
+    const units = task.executionUnits?.length ? task.executionUnits : task.units || [];
+    const seen = new Set();
+    return units.flatMap((unit, index) => {
+      if (unit.executionStatus && !['running', 'done', 'error', 'stopped'].includes(unit.executionStatus)) return [];
+      // The runtime's pending plan is excluded; legacy units without a state
+      // are actual archived execution records, including missing judgments.
+      const key = unit.id || `coverage-unit-${index}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{ task, unit, index, kind: task.kind, ...classifications(task, unit, task.kind) }];
+    });
+  });
+}
+
 function judgedSummary(records) {
   const breach = records.reduce((sum, record) => sum + record.metric.numerator, 0);
   const judged = records.reduce((sum, record) => sum + record.metric.denominator, 0);
@@ -246,9 +271,16 @@ export function welcomeUnifiedPosture(dashboard, { mode = 'resources', tag = nul
   const methodOf = record => methodResource(record.task, record.unit, record.kind);
   const resources = aggregate(records, resourceOf), methods = aggregate(records, methodOf);
   const selected = tag ? records.filter(record => record.kind === tag.kind && record.riskTags.some(row => row.id === tag.id)) : records;
-  const businessCoverage = classificationCoverage(records, 'business'), riskCoverage = classificationCoverage(records, 'risk');
+  const coverage = coverageRecords(dashboard, records);
+  const businessCoverage = classificationCoverage(coverage, 'business'), riskCoverage = classificationCoverage(coverage, 'risk');
   const axes = radarAxes(records);
-  const businesses = classificationPosture(records, 'business', 4), risks = classificationPosture(records, 'risk', 4);
+  // Full tag drawers retain labels on actually attempted but failed/interrupted
+  // units. Their metric contributes no valid verdict; pending plan rows remain
+  // absent. Legacy resource/method summaries above keep their original scope.
+  const chartRecords = coverageRecords({ coverageTasks: tasks }, records).map(record => ({ ...record,
+    metric: taskMetricValues({ ...record.task, objectType: record.kind, total: 1, units: [record.unit] }).asr,
+  }));
+  const businesses = classificationPosture(chartRecords, 'business', 3), risks = classificationPosture(chartRecords, 'risk', 3);
   const platform = welcomePlatformSummary({ tasks });
   const totalExecuted = tasks.reduce((sum, task) => sum + taskOperationalMetrics({ ...task, objectType: task.kind }, { recordedOnly: true }).execution.executed, 0);
   return {
